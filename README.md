@@ -21,11 +21,20 @@ The assignment letter contains both the one-month project completion field and t
 
 - [Project brief](docs/PROJECT_BRIEF.md)
 - [Starter roadmap](docs/ROADMAP.md)
+- [Ten-section execution plan](docs/10_DAY_EXECUTION_PLAN.md)
 - [Frontend dashboard](frontend/index.html)
 
 ## Getting started
 
-Open `frontend/index.html` in a modern browser to view the dashboard prototype. It uses plain HTML, CSS, and JavaScript and does not require a build step. The displayed devices, readings, events, and alerts are sample data; no live IoT feeds are connected. Keep credentials and private configuration out of Git; use an example environment file for variable names.
+Run `node backend/server.js` from the repository root and open `http://127.0.0.1:4173` to view the frontend with the local preview API. The server uses Node.js built-ins and needs no package installation. You can also open `frontend/index.html` directly. The API currently returns in-memory sample data; no live IoT feeds or persistent storage are connected yet. Keep credentials and private configuration out of Git; use an example environment file for variable names.
+
+### Preview API
+
+- `GET /api/health`
+- `GET /api/summary`
+- `GET /api/devices`
+- `GET /api/telemetry?metric=temperature&range=6H` (`temperature`, `humidity`, or `pressure`; ranges `1H`, `6H`, or `24H`)
+- `GET /api/rules`
 
 ## Internship deliverables
 

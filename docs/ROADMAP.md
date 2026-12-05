@@ -49,3 +49,9 @@ Add dated entries as work proceeds. Record completed outcomes, decisions, blocke
 - Added chart metric and time-range controls, plus preview notices for actions that still need confirmed requirements or live integrations.
 - Kept all dashboard values explicitly labeled as illustrative sample data; no device connections or rule execution are implemented yet.
 - Next: confirm the expected device inputs, telemetry fields, dashboard scope, and rule actions before connecting a backend.
+
+### 5 December 2026 — Backend starter
+
+- Added a dependency-free Node.js preview server for the dashboard and read-only sample API routes for summary, devices, telemetry, and rules.
+- Kept records in memory and clearly marked the API payloads as sample data while the storage and device requirements remain open.
+- Next: validate API inputs and connect the dashboard to the local API.
