@@ -20,6 +20,7 @@ The assignment letter contains both the one-month project completion field and t
 ## Initial documents
 
 - [Project brief](docs/PROJECT_BRIEF.md)
+- [Architecture flow](docs/ARCHITECTURE.md)
 - [Starter roadmap](docs/ROADMAP.md)
 - [Ten-section execution plan](docs/10_DAY_EXECUTION_PLAN.md)
 - [Frontend dashboard](frontend/index.html)
