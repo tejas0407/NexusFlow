@@ -1,9 +1,27 @@
+const sampleSummary = {
+  devicesOnline: 12,
+  devicesTotal: 16,
+  eventsToday: 248,
+  rulesTriggered: 3,
+  responseTimeMs: 84,
+};
+
 const sampleDevices = [
   { name: "Cold Room Sensor 04", id: "SNS-0482", reading: "6.8", unit: "°C", status: "Online", seen: "Just now", icon: "⌁" },
   { name: "Greenhouse Humidity", id: "SNS-0317", reading: "68.2", unit: "%", status: "Online", seen: "12 sec ago", icon: "◉" },
   { name: "Water Pump 02", id: "ACT-0209", reading: "14.6", unit: "L/min", status: "Warning", seen: "28 sec ago", icon: "⟳" },
   { name: "Ambient Pressure 01", id: "SNS-0104", reading: "101.3", unit: "kPa", status: "Offline", seen: "18 min ago", icon: "◌" },
 ];
+
+const METRIC_ICONS = {
+  temperature: "⌁",
+  humidity: "◉",
+  flow: "⟳",
+  pressure: "◌",
+};
+
+let activeSummary = { ...sampleSummary };
+let activeDevices = [...sampleDevices];
 
 const chartSets = {
   temperature: {
@@ -23,13 +41,42 @@ const chartSets = {
 let selectedRange = "6H";
 let toastTimer;
 
+function renderSummary(summary) {
+  const online = Number(summary.devicesOnline ?? sampleSummary.devicesOnline);
+  const total = Number(summary.devicesTotal ?? sampleSummary.devicesTotal);
+  const offline = Math.max(0, total - online);
+
+  document.querySelector("#summary-devices-online").textContent = online;
+  document.querySelector("#summary-devices-total").textContent = `/ ${total}`;
+  document.querySelector("#summary-devices-foot").innerHTML = `<span class="status-dot green"></span> ${online} connected <span class="metric-separator">·</span> ${offline} offline`;
+  document.querySelector("#summary-events-today").textContent = summary.eventsToday ?? sampleSummary.eventsToday;
+  document.querySelector("#summary-rules-triggered").textContent = summary.rulesTriggered ?? sampleSummary.rulesTriggered;
+  document.querySelector("#summary-response-time").textContent = summary.responseTimeMs ?? sampleSummary.responseTimeMs;
+  document.querySelector("#nav-device-count").textContent = total;
+  document.querySelector("#device-total-count").textContent = total;
+}
+
+function normalizeDevice(device) {
+  const rawStatus = String(device.status || "offline").toLowerCase();
+  const status = rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1);
+  return {
+    id: device.id,
+    name: device.name,
+    reading: String(device.reading ?? "--"),
+    unit: device.unit || "",
+    status,
+    seen: device.seen || device.lastSeen || "Unknown",
+    icon: device.icon || METRIC_ICONS[device.metric] || "◉",
+  };
+}
+
 function renderDevices(query = "") {
   const rows = document.querySelector("#device-rows");
-  const matching = sampleDevices.filter((device) => `${device.name} ${device.id} ${device.status}`.toLowerCase().includes(query.toLowerCase()));
+  const matching = activeDevices.filter((device) => `${device.name} ${device.id} ${device.status}`.toLowerCase().includes(query.toLowerCase()));
   rows.innerHTML = matching.map((device, index) => {
     const statusClass = device.status.toLowerCase();
     return `<tr>
-      <td><div class="device-name"><span class="device-icon icon-${index + 1}">${device.icon}</span><span>${device.name}<small class="device-id">${device.id}</small></span></div></td>
+      <td><div class="device-name"><span class="device-icon icon-${(index % 4) + 1}">${device.icon}</span><span>${device.name}<small class="device-id">${device.id}</small></span></div></td>
       <td><span class="reading-value">${device.reading}</span> <span class="unit">${device.unit}</span></td>
       <td><span class="status-pill ${statusClass}"><span class="status-dot ${statusClass === "online" ? "green" : statusClass === "warning" ? "amber" : "gray"}"></span> ${device.status}</span></td>
       <td>${device.seen}</td>
@@ -87,5 +134,49 @@ document.querySelector("#add-rule").addEventListener("click", () => showToast("R
 document.querySelector("#device-filter").addEventListener("click", () => showToast("Status filtering is not connected in this prototype."));
 document.querySelector(".notice-close").addEventListener("click", () => document.querySelector(".demo-notice").remove());
 
+async function loadDashboardData() {
+  const statusPill = document.querySelector("#data-source-status");
+  let summaryFromApi = false;
+  let devicesFromApi = false;
+
+  try {
+    const summaryRes = await fetch("/api/summary", { headers: { Accept: "application/json" } });
+    if (summaryRes.ok) {
+      const data = await summaryRes.json();
+      if (data && typeof data.devicesOnline === "number") {
+        activeSummary = data;
+        summaryFromApi = true;
+      }
+    }
+  } catch {
+    activeSummary = { ...sampleSummary };
+  }
+
+  try {
+    const devicesRes = await fetch("/api/devices", { headers: { Accept: "application/json" } });
+    if (devicesRes.ok) {
+      const data = await devicesRes.json();
+      if (data && Array.isArray(data.items)) {
+        activeDevices = data.items.map(normalizeDevice);
+        devicesFromApi = true;
+      }
+    }
+  } catch {
+    activeDevices = [...sampleDevices];
+  }
+
+  renderSummary(activeSummary);
+  renderDevices(document.querySelector("#device-search").value.trim());
+
+  if (statusPill) {
+    const connected = summaryFromApi && devicesFromApi;
+    statusPill.innerHTML = connected
+      ? '<span class="pulse-dot"></span> Preview API'
+      : '<span class="pulse-dot"></span> Sample fallback';
+  }
+}
+
+renderSummary(activeSummary);
 renderDevices();
 renderChart();
+loadDashboardData();
