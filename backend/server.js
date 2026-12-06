@@ -69,8 +69,11 @@ function sendJson(response, statusCode, payload) {
   response.end(body);
 }
 
-function sendError(response, statusCode, message) {
-  sendJson(response, statusCode, { error: message, sample: true });
+function sendError(response, statusCode, code, message) {
+  sendJson(response, statusCode, {
+    error: { code, message },
+    sample: true,
+  });
 }
 
 function resolveFrontendFile(urlPath) {
@@ -90,22 +93,34 @@ function resolveFrontendFile(urlPath) {
 }
 
 function sendTelemetry(response, url) {
-  const metric = url.searchParams.get("metric") || "temperature";
-  const range = url.searchParams.get("range") || "6H";
+  const allowedParameters = new Set(["metric", "range"]);
+  for (const key of url.searchParams.keys()) {
+    if (!allowedParameters.has(key)) {
+      return sendError(response, 400, "invalid_query", `unsupported query parameter: ${key}`);
+    }
+    if (url.searchParams.getAll(key).length > 1) {
+      return sendError(response, 400, "invalid_query", `query parameter may only appear once: ${key}`);
+    }
+  }
+
+  const metricValue = url.searchParams.get("metric");
+  const rangeValue = url.searchParams.get("range");
+  const metric = metricValue === null ? "temperature" : metricValue;
+  const range = rangeValue === null ? "6H" : rangeValue;
+  if (!Object.hasOwn(telemetry, metric)) {
+    return sendError(response, 400, "invalid_metric", "metric must be temperature, humidity, or pressure");
+  }
   const metricData = telemetry[metric];
-  if (!metricData) {
-    return sendError(response, 400, "metric must be temperature, humidity, or pressure");
+  if (!Object.hasOwn(metricData.ranges, range)) {
+    return sendError(response, 400, "invalid_range", "range must be 1H, 6H, or 24H");
   }
   const values = metricData.ranges[range];
-  if (!values) {
-    return sendError(response, 400, "range must be 1H, 6H, or 24H");
-  }
   return sendJson(response, 200, { metric, range, unit: metricData.unit, values, sample: true });
 }
 
 async function serveFrontend(response, pathname) {
   const filePath = resolveFrontendFile(pathname);
-  if (!filePath) return sendError(response, 403, "path is not available");
+  if (!filePath) return sendError(response, 403, "forbidden_path", "path is not available");
 
   try {
     const body = await fs.readFile(filePath);
@@ -125,34 +140,44 @@ async function serveFrontend(response, pathname) {
     response.end(body);
   } catch (error) {
     if (error.code === "ENOENT" || error.code === "EISDIR") {
-      return sendError(response, 404, "file not found");
+      return sendError(response, 404, "not_found", "file not found");
     }
     console.error("Unable to serve frontend file:", error.message);
-    return sendError(response, 500, "unable to serve file");
+    return sendError(response, 500, "internal_error", "unable to serve file");
   }
 }
 
 const server = http.createServer(async (request, response) => {
   if (request.method !== "GET") {
     response.setHeader("Allow", "GET");
-    return sendError(response, 405, "only GET requests are available in this preview API");
+    return sendError(response, 405, "method_not_allowed", "only GET requests are available in this preview API");
   }
 
   let url;
   try {
     url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
   } catch {
-    return sendError(response, 400, "invalid request URL");
+    return sendError(response, 400, "invalid_url", "invalid request URL");
   }
 
   if (url.pathname === "/api/health") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
     return sendJson(response, 200, { status: "ok", mode: "sample-data", sample: true });
   }
-  if (url.pathname === "/api/summary") return sendJson(response, 200, summary);
-  if (url.pathname === "/api/devices") return sendJson(response, 200, { items: devices, sample: true });
-  if (url.pathname === "/api/rules") return sendJson(response, 200, { items: rules, sample: true });
+  if (url.pathname === "/api/summary") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    return sendJson(response, 200, summary);
+  }
+  if (url.pathname === "/api/devices") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    return sendJson(response, 200, { items: devices, sample: true });
+  }
+  if (url.pathname === "/api/rules") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    return sendJson(response, 200, { items: rules, sample: true });
+  }
   if (url.pathname === "/api/telemetry") return sendTelemetry(response, url);
-  if (url.pathname.startsWith("/api/")) return sendError(response, 404, "API route not found");
+  if (url.pathname.startsWith("/api/")) return sendError(response, 404, "route_not_found", "API route not found");
 
   return serveFrontend(response, url.pathname);
 });

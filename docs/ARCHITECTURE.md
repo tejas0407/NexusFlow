@@ -51,4 +51,4 @@ This target flow is a design direction, not a statement that these components al
 
 ## Current API boundary
 
-The preview API exposes `GET /api/health`, `/api/summary`, `/api/devices`, `/api/telemetry`, and `/api/rules`. Telemetry query parameters currently accept the sample metrics `temperature`, `humidity`, and `pressure`, and ranges `1H`, `6H`, and `24H`. These shapes are provisional and should evolve with confirmed requirements.
+The preview API exposes `GET /api/health`, `/api/summary`, `/api/devices`, `/api/telemetry`, and `/api/rules`. Telemetry query parameters currently accept the sample metrics `temperature`, `humidity`, and `pressure`, and ranges `1H`, `6H`, and `24H`. Errors share a JSON shape with a stable code and readable message; invalid, repeated, and unsupported query parameters are rejected. These shapes are provisional and should evolve with confirmed requirements.

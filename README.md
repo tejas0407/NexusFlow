@@ -37,6 +37,8 @@ Run `node backend/server.js` from the repository root and open `http://127.0.0.1
 - `GET /api/telemetry?metric=temperature&range=6H` (`temperature`, `humidity`, or `pressure`; ranges `1H`, `6H`, or `24H`)
 - `GET /api/rules`
 
+Successful responses include sample data. Errors use a consistent `{ "error": { "code": "...", "message": "..." }, "sample": true }` shape. The telemetry endpoint defaults to `temperature` and `6H`; it rejects unsupported or repeated query parameters and invalid metric or range values.
+
 ## Internship deliverables
 
 The assignment letter lists source code (if applicable), project documentation, a project report, a presentation, model evaluation results (if applicable), and a final demonstration (if applicable). It also expects periodic progress updates and work to be original.

@@ -55,3 +55,9 @@ Add dated entries as work proceeds. Record completed outcomes, decisions, blocke
 - Added a dependency-free Node.js preview server for the dashboard and read-only sample API routes for summary, devices, telemetry, and rules.
 - Kept records in memory and clearly marked the API payloads as sample data while the storage and device requirements remain open.
 - Next: validate API inputs and connect the dashboard to the local API.
+
+### 6 December 2026 — API validation
+
+- Added consistent structured error codes and messages for request, route, static-file, and telemetry validation failures.
+- Rejected unsupported and repeated telemetry query parameters and query strings on endpoints that do not accept them.
+- Next: connect dashboard summary and device list to the API while keeping sample-data fallbacks.
