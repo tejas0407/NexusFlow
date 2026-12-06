@@ -91,9 +91,12 @@ function linePath(points) {
   return points.map(([x, y], index) => `${index === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
 }
 
-function renderChart() {
-  const metric = chartSets[document.querySelector("#metric-select").value];
-  const values = metric.values[selectedRange];
+function renderChart(valuesOverride = null) {
+  const metricKey = document.querySelector("#metric-select").value;
+  const metric = chartSets[metricKey];
+  const values = Array.isArray(valuesOverride) && valuesOverride.length > 1
+    ? valuesOverride
+    : metric.values[selectedRange];
   const min = metric.min;
   const max = metric.max;
   const width = 840;
@@ -112,6 +115,26 @@ function renderChart() {
   document.querySelector("#telemetry-chart").setAttribute("aria-label", `Illustrative ${metric.label.toLowerCase()} readings for ${selectedRange}`);
 }
 
+async function loadTelemetryChart() {
+  const metricKey = document.querySelector("#metric-select").value;
+  try {
+    const res = await fetch(
+      `/api/telemetry?metric=${encodeURIComponent(metricKey)}&range=${encodeURIComponent(selectedRange)}`,
+      { headers: { Accept: "application/json" } }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.values)) {
+        renderChart(data.values);
+        return;
+      }
+    }
+  } catch {
+    // Fall back to illustrative local chart data when the preview API is unreachable.
+  }
+  renderChart();
+}
+
 function showToast(message) {
   const toast = document.querySelector("#toast");
   toast.textContent = message;
@@ -121,12 +144,12 @@ function showToast(message) {
 }
 
 document.querySelector("#device-search").addEventListener("input", (event) => renderDevices(event.target.value.trim()));
-document.querySelector("#metric-select").addEventListener("change", renderChart);
+document.querySelector("#metric-select").addEventListener("change", loadTelemetryChart);
 document.querySelectorAll(".range-button").forEach((button) => {
   button.addEventListener("click", () => {
     selectedRange = button.dataset.range;
     document.querySelectorAll(".range-button").forEach((item) => item.classList.toggle("is-selected", item === button));
-    renderChart();
+    loadTelemetryChart();
   });
 });
 document.querySelector("#add-device").addEventListener("click", () => showToast("Device connection will be added after the integration requirements are confirmed."));
@@ -180,3 +203,4 @@ renderSummary(activeSummary);
 renderDevices();
 renderChart();
 loadDashboardData();
+loadTelemetryChart();
