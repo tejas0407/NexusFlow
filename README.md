@@ -4,7 +4,7 @@
 
 ## Status
 
-The repository includes assignment notes, a starter plan, and a responsive frontend dashboard prototype. The dashboard uses illustrative sample data; device integrations, rule behavior, and final requirements remain to be confirmed.
+The repository includes assignment notes, an architecture overview, a starter plan, and a responsive dashboard prototype. Summary cards and the device list load illustrative sample data from the local preview API, with built-in sample fallbacks. Real device integrations, telemetry chart integration, rule behavior, and final requirements remain to be confirmed.
 
 ## Project at a glance
 
@@ -27,7 +27,7 @@ The assignment letter contains both the one-month project completion field and t
 
 ## Getting started
 
-Run `node backend/server.js` from the repository root and open `http://127.0.0.1:4173` to view the frontend with the local preview API. The server uses Node.js built-ins and needs no package installation. You can also open `frontend/index.html` directly. The API currently returns in-memory sample data; no live IoT feeds or persistent storage are connected yet. Keep credentials and private configuration out of Git; use an example environment file for variable names.
+Run `node backend/server.js` from the repository root and open `http://127.0.0.1:4173` to view the frontend with the local preview API. The server uses Node.js built-ins and needs no package installation. Summary cards and the device list use the API when it is available and switch to built-in sample values when opened directly or when the API is unavailable. The API currently returns in-memory sample data; no live IoT feeds or persistent storage are connected yet. Keep credentials and private configuration out of Git; use an example environment file for variable names.
 
 ### Preview API
 

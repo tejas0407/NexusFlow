@@ -61,3 +61,9 @@ Add dated entries as work proceeds. Record completed outcomes, decisions, blocke
 - Added consistent structured error codes and messages for request, route, static-file, and telemetry validation failures.
 - Rejected unsupported and repeated telemetry query parameters and query strings on endpoints that do not accept them.
 - Next: connect dashboard summary and device list to the API while keeping sample-data fallbacks.
+
+### 7 December 2026 — Dashboard summary and devices
+
+- Connected dashboard summary cards and the device table to the local summary and device endpoints.
+- Kept built-in sample fallbacks for direct-file viewing and API failures, and escaped API-provided device text before rendering it into the table.
+- Next: load the selected chart metric and time range from the telemetry endpoint.

@@ -16,7 +16,7 @@ flowchart LR
     Errors --> Browser
 ```
 
-The server in `backend/server.js` uses Node.js built-ins only. It serves the files under `frontend/` and provides read-only sample endpoints for health, summary, devices, telemetry, and rules. The values are illustrative, the process does not persist changes, and the API is bound to `127.0.0.1` for local preview use.
+The server in `backend/server.js` uses Node.js built-ins only. It serves the files under `frontend/` and provides read-only sample endpoints for health, summary, devices, telemetry, and rules. The frontend currently requests the summary and device endpoints and keeps built-in sample fallbacks for direct-file viewing or API failures; chart and rule panels still use frontend fixtures. The values are illustrative, the process does not persist changes, and the API is bound to `127.0.0.1` for local preview use.
 
 ## Intended end-to-end system (planned)
 
@@ -42,7 +42,7 @@ This target flow is a design direction, not a statement that these components al
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Dashboard | Display summary, device status, telemetry charts, and rule activity. | Frontend prototype exists; current values are sample data. |
+| Dashboard | Display summary, device status, telemetry charts, and rule activity. | Summary and device list read the sample API with built-in fallbacks; chart and rule panels remain frontend fixtures. |
 | Preview server and API | Serve the frontend and return dashboard-shaped JSON responses. | Implemented for local preview; read-only and in-memory. |
 | Ingestion adapter | Receive data from selected devices or a simulator and normalize it. | Planned; source and protocol not confirmed. |
 | Telemetry storage | Retain readings and support time-range queries. | Planned; storage requirements not confirmed. |
