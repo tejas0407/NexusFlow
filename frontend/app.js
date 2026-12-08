@@ -18,20 +18,22 @@ let deviceTotal = fallbackSummary.devicesTotal;
 
 const chartSets = {
   temperature: {
-    label: "Temperature", min: 16, max: 32, ticks: ["32°", "28°", "24°", "20°", "16°"],
+    label: "Temperature", unit: "°C", min: 16, max: 32, ticks: ["32°", "28°", "24°", "20°", "16°"],
     values: { "1H": [21, 22, 20, 23, 24, 22, 25], "6H": [20, 22, 21, 25, 23, 26, 24, 27, 25, 28, 26, 29, 27], "24H": [18, 19, 21, 20, 22, 24, 23, 21, 25, 27, 24, 28, 26] },
   },
   humidity: {
-    label: "Humidity", min: 30, max: 90, ticks: ["90%", "75%", "60%", "45%", "30%"],
+    label: "Humidity", unit: "%", min: 30, max: 90, ticks: ["90%", "75%", "60%", "45%", "30%"],
     values: { "1H": [53, 55, 52, 59, 57, 61, 58], "6H": [44, 49, 47, 53, 50, 58, 55, 63, 59, 68, 65, 72, 68], "24H": [38, 42, 48, 45, 52, 57, 54, 50, 60, 66, 61, 74, 69] },
   },
   pressure: {
-    label: "Pressure", min: 100, max: 102, ticks: ["102.0", "101.5", "101.0", "100.5", "100.0"],
+    label: "Pressure", unit: "kPa", min: 100, max: 102, ticks: ["102.0", "101.5", "101.0", "100.5", "100.0"],
     values: { "1H": [101.1, 101.2, 101.25, 101.18, 101.3, 101.28, 101.4], "6H": [100.8, 101, 100.95, 101.1, 101.05, 101.22, 101.18, 101.3, 101.26, 101.42, 101.35, 101.5, 101.4], "24H": [100.4, 100.55, 100.8, 100.7, 100.9, 101.05, 101.1, 100.95, 101.2, 101.35, 101.25, 101.55, 101.4] },
   },
 };
 
 let selectedRange = "6H";
+let telemetryData = null;
+let telemetryRequestId = 0;
 let toastTimer;
 
 function renderDevices(query = "") {
@@ -107,6 +109,33 @@ async function fetchJson(path) {
   return response.json();
 }
 
+async function loadTelemetry() {
+  const metricName = document.querySelector("#metric-select").value;
+  const range = selectedRange;
+  const requestId = ++telemetryRequestId;
+  const source = document.querySelector("#telemetry-data-source");
+  source.textContent = "Loading selected metric and range…";
+  renderChart();
+
+  try {
+    const payload = await fetchJson(`/api/telemetry?metric=${encodeURIComponent(metricName)}&range=${encodeURIComponent(range)}`);
+    if (payload.metric !== metricName || payload.range !== range || payload.unit !== chartSets[metricName].unit
+      || !Array.isArray(payload.values) || payload.values.length < 2
+      || payload.values.some((value) => !Number.isFinite(value))) {
+      throw new Error("telemetry API returned an invalid response");
+    }
+    if (requestId !== telemetryRequestId) return;
+    telemetryData = payload;
+    renderChart();
+    source.textContent = "API sample data · Loaded just now";
+  } catch {
+    if (requestId !== telemetryRequestId) return;
+    telemetryData = null;
+    renderChart();
+    source.textContent = "Built-in chart fallback · API unavailable";
+  }
+}
+
 async function loadDashboardData() {
   let usingFallback = false;
   const [summaryResult, devicesResult] = await Promise.allSettled([
@@ -131,12 +160,10 @@ async function loadDashboardData() {
       devices = normalizeDevices(devicesResult.value);
     } catch {
       devices = fallbackDevices;
-      deviceTotal = fallbackSummary.devicesTotal;
       usingFallback = true;
     }
   } else {
     devices = fallbackDevices;
-    deviceTotal = fallbackSummary.devicesTotal;
     usingFallback = true;
   }
 
@@ -151,8 +178,11 @@ function linePath(points) {
 }
 
 function renderChart() {
-  const metric = chartSets[document.querySelector("#metric-select").value];
-  const values = metric.values[selectedRange];
+  const metricName = document.querySelector("#metric-select").value;
+  const metric = chartSets[metricName];
+  const values = telemetryData?.metric === metricName && telemetryData?.range === selectedRange
+    ? telemetryData.values
+    : metric.values[selectedRange];
   const min = metric.min;
   const max = metric.max;
   const width = 840;
@@ -180,12 +210,12 @@ function showToast(message) {
 }
 
 document.querySelector("#device-search").addEventListener("input", (event) => renderDevices(event.target.value.trim()));
-document.querySelector("#metric-select").addEventListener("change", renderChart);
+document.querySelector("#metric-select").addEventListener("change", loadTelemetry);
 document.querySelectorAll(".range-button").forEach((button) => {
-  button.addEventListener("click", () => {
+  button.addEventListener("click", async () => {
     selectedRange = button.dataset.range;
     document.querySelectorAll(".range-button").forEach((item) => item.classList.toggle("is-selected", item === button));
-    renderChart();
+    await loadTelemetry();
   });
 });
 document.querySelector("#add-device").addEventListener("click", () => showToast("Device connection will be added after the integration requirements are confirmed."));
@@ -196,3 +226,4 @@ document.querySelector(".notice-close").addEventListener("click", () => document
 renderDevices();
 renderChart();
 loadDashboardData();
+loadTelemetry();

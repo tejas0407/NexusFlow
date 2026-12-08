@@ -67,3 +67,9 @@ Add dated entries as work proceeds. Record completed outcomes, decisions, blocke
 - Connected dashboard summary cards and the device table to the local summary and device endpoints.
 - Kept built-in sample fallbacks for direct-file viewing and API failures, and escaped API-provided device text before rendering it into the table.
 - Next: load the selected chart metric and time range from the telemetry endpoint.
+
+### 8 December 2026 — Telemetry chart integration
+
+- Connected metric and time-range controls to the telemetry API and validated response metric, range, unit, and numeric readings before drawing the chart.
+- Kept chart fixtures as a visible fallback when the API is unavailable and ignored stale responses after a control change.
+- Next: define the rule model and add rule listing plus validation behavior.

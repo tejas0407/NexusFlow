@@ -74,7 +74,7 @@
             <button class="button button-primary" id="add-device" type="button"><span class="plus">＋</span> Add device</button>
           </section>
 
-          <div class="demo-notice"><span class="notice-mark">i</span><span><strong>Sample dashboard</strong> — values below are illustrative preview data. No IoT devices or live feeds are connected.</span><button class="notice-close" type="button" aria-label="Dismiss sample data notice">×</button></div>
+          <div class="demo-notice"><span class="notice-mark">i</span><span><strong>Sample dashboard</strong> — values below are illustrative preview data. <span id="dashboard-data-source">Loading summary and devices…</span></span><button class="notice-close" type="button" aria-label="Dismiss sample data notice">×</button></div>
 
           <section class="metric-grid" aria-label="Environment summary">
             <article class="metric-card">
@@ -110,7 +110,7 @@
             </div>
             <div class="chart-legend"><span class="legend-line"></span><span id="chart-legend-label">Temperature</span><span class="legend-location">Northstar facility</span></div>
             <div class="chart-container"><div class="y-axis" id="y-axis"><span>32°</span><span>28°</span><span>24°</span><span>20°</span><span>16°</span></div><div class="chart-area"><svg id="telemetry-chart" viewBox="0 0 840 220" role="img" aria-label="Illustrative temperature readings over time" preserveAspectRatio="none"><defs><linearGradient id="area-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#31b89b" stop-opacity=".18"/><stop offset="100%" stop-color="#31b89b" stop-opacity="0"/></linearGradient></defs><g class="grid-lines"><line x1="0" y1="12" x2="840" y2="12"/><line x1="0" y1="60" x2="840" y2="60"/><line x1="0" y1="108" x2="840" y2="108"/><line x1="0" y1="156" x2="840" y2="156"/><line x1="0" y1="204" x2="840" y2="204"/></g><path id="chart-area-fill" class="chart-fill" d=""/><path id="chart-line" class="chart-line" d=""/><g id="chart-points"></g></svg><div class="x-axis" id="x-axis"><span>08:00</span><span>09:00</span><span>10:00</span><span>11:00</span><span>12:00</span><span>13:00</span><span>14:00</span></div></div></div>
-            <div class="chart-footnote"><span class="status-dot green"></span> Sample values <span class="footnote-divider">·</span> <span id="dashboard-data-source">Loading dashboard data…</span></div>
+            <div class="chart-footnote"><span class="status-dot green"></span> Sample values <span class="footnote-divider">·</span> <span id="telemetry-data-source">Loading telemetry…</span></div>
           </section>
 
           <div class="lower-grid">
