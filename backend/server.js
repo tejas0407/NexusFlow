@@ -6,7 +6,7 @@ const path = require("node:path");
 
 const FRONTEND_DIR = path.resolve(__dirname, "..", "frontend");
 const PORT = Number(process.env.PORT) || 4173;
-const MAX_RULE_BODY_BYTES = 8 * 1024;
+const MAX_JSON_BODY_BYTES = 8 * 1024;
 
 const ruleMetricUnits = Object.freeze({
   temperature: "°C",
@@ -60,13 +60,9 @@ const telemetry = {
   },
 };
 
-const summary = {
-  devicesOnline: 12,
-  devicesTotal: 16,
+const summaryMetrics = {
   eventsToday: 248,
-  rulesTriggered: 3,
   responseTimeMs: 84,
-  sample: true,
 };
 
 function sendJson(response, statusCode, payload) {
@@ -85,6 +81,17 @@ function sendError(response, statusCode, code, message) {
     error: { code, message },
     sample: true,
   });
+}
+
+function getSummary() {
+  return {
+    devicesOnline: devices.filter((device) => device.status !== "offline").length,
+    devicesTotal: devices.length,
+    eventsToday: summaryMetrics.eventsToday,
+    rulesTriggered: rules.filter((rule) => rule.lastTriggered !== "Never").length,
+    responseTimeMs: summaryMetrics.responseTimeMs,
+    sample: true,
+  };
 }
 
 function validateRule(input) {
@@ -140,7 +147,7 @@ function validateRule(input) {
   };
 }
 
-async function validateRuleRequest(request, response) {
+async function readJsonBody(request, response) {
   const mediaType = (request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
   if (mediaType !== "application/json") {
     return sendError(response, 415, "unsupported_media_type", "Content-Type must be application/json");
@@ -151,21 +158,25 @@ async function validateRuleRequest(request, response) {
   let tooLarge = false;
   for await (const chunk of request) {
     byteLength += chunk.length;
-    if (byteLength > MAX_RULE_BODY_BYTES) {
+    if (byteLength > MAX_JSON_BODY_BYTES) {
       tooLarge = true;
     } else {
       chunks.push(chunk);
     }
   }
-  if (tooLarge) return sendError(response, 413, "payload_too_large", "rule validation body must be 8 KB or smaller");
-  if (byteLength === 0) return sendError(response, 400, "empty_body", "request body must contain a JSON rule");
+  if (tooLarge) return sendError(response, 413, "payload_too_large", "JSON request body must be 8 KB or smaller");
+  if (byteLength === 0) return sendError(response, 400, "empty_body", "request body must contain JSON");
 
-  let input;
   try {
-    input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
   } catch {
     return sendError(response, 400, "malformed_json", "request body must be valid JSON");
   }
+}
+
+async function validateRuleRequest(request, response) {
+  const input = await readJsonBody(request, response);
+  if (input === undefined) return;
 
   const result = validateRule(input);
   if (result.errors.length) {
@@ -175,6 +186,77 @@ async function validateRuleRequest(request, response) {
     });
   }
   return sendJson(response, 200, { valid: true, rule: result.rule, sample: true });
+}
+
+function validateDevice(input) {
+  const errors = [];
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { errors: [{ field: "body", message: "must be a JSON object" }] };
+  }
+  for (const field of Object.keys(input)) {
+    if (!["name", "metric", "reading"].includes(field)) errors.push({ field, message: "is not supported" });
+  }
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 50) errors.push({ field: "name", message: "must contain 1 to 50 characters" });
+  if (typeof input.metric !== "string" || !Object.hasOwn(ruleMetricUnits, input.metric)) {
+    errors.push({ field: "metric", message: "must be temperature, humidity, flow, or pressure" });
+  }
+  if (typeof input.reading !== "number" || !Number.isFinite(input.reading)) {
+    errors.push({ field: "reading", message: "must be a finite number" });
+  }
+  if (errors.length) return { errors };
+  return { name, metric: input.metric, reading: input.reading, unit: ruleMetricUnits[input.metric], errors: [] };
+}
+
+async function createDeviceRequest(request, response) {
+  const input = await readJsonBody(request, response);
+  if (input === undefined) return;
+  const result = validateDevice(input);
+  if (result.errors.length) {
+    return sendJson(response, 422, { error: { code: "invalid_device", message: "device failed validation", fields: result.errors }, sample: true });
+  }
+  const sequence = devices.filter((device) => device.id.startsWith("SIM-")).length + 1;
+  const device = {
+    id: `SIM-${String(sequence).padStart(4, "0")}`,
+    name: result.name,
+    reading: result.reading,
+    unit: result.unit,
+    metric: result.metric,
+    status: "online",
+    lastSeen: "Just now",
+  };
+  devices.push(device);
+  return sendJson(response, 201, { device, sample: true });
+}
+
+async function createRuleRequest(request, response) {
+  const input = await readJsonBody(request, response);
+  if (input === undefined) return;
+  const result = validateRule(input);
+  if (result.errors.length) {
+    return sendJson(response, 422, { error: { code: "invalid_rule", message: "rule failed validation", fields: result.errors }, sample: true });
+  }
+  const sequence = rules.filter((rule) => rule.id.startsWith("rule-custom-")).length + 1;
+  const rule = { id: `rule-custom-${sequence}`, ...result.rule, lastTriggered: "Never" };
+  rules.push(rule);
+  return sendJson(response, 201, { rule, sample: true });
+}
+
+async function updateRuleStatusRequest(request, response, id) {
+  const input = await readJsonBody(request, response);
+  if (input === undefined) return;
+  const fields = input && typeof input === "object" && !Array.isArray(input) ? Object.keys(input) : [];
+  if (!input || typeof input !== "object" || Array.isArray(input) || fields.length !== 1 || fields[0] !== "status"
+    || typeof input.status !== "string" || !ruleStatuses.has(input.status)) {
+    return sendJson(response, 422, {
+      error: { code: "invalid_rule_status", message: "provide only a status of active or paused", fields: [{ field: "status", message: "must be active or paused" }] },
+      sample: true,
+    });
+  }
+  const rule = rules.find((item) => item.id === id);
+  if (!rule) return sendError(response, 404, "rule_not_found", "rule was not found");
+  rule.status = input.status;
+  return sendJson(response, 200, { rule, sample: true });
 }
 
 function resolveFrontendFile(urlPath) {
@@ -264,6 +346,37 @@ const server = http.createServer(async (request, response) => {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
     return validateRuleRequest(request, response);
   }
+  if (url.pathname === "/api/devices" && request.method === "POST") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    return createDeviceRequest(request, response);
+  }
+  if (url.pathname === "/api/devices" && !["GET", "POST"].includes(request.method)) {
+    response.setHeader("Allow", "GET, POST");
+    return sendError(response, 405, "method_not_allowed", "use GET or POST on this endpoint");
+  }
+  if (url.pathname === "/api/rules" && request.method === "POST") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    return createRuleRequest(request, response);
+  }
+  if (url.pathname === "/api/rules" && !["GET", "POST"].includes(request.method)) {
+    response.setHeader("Allow", "GET, POST");
+    return sendError(response, 405, "method_not_allowed", "use GET or POST on this endpoint");
+  }
+  const ruleStatusMatch = url.pathname.match(/^\/api\/rules\/([^/]+)$/);
+  if (ruleStatusMatch) {
+    if (request.method !== "PATCH") {
+      response.setHeader("Allow", "PATCH");
+      return sendError(response, 405, "method_not_allowed", "use PATCH to update a rule status");
+    }
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    let ruleId;
+    try {
+      ruleId = decodeURIComponent(ruleStatusMatch[1]);
+    } catch {
+      return sendError(response, 400, "invalid_url", "rule id is not valid URL encoding");
+    }
+    return updateRuleStatusRequest(request, response, ruleId);
+  }
   if (request.method !== "GET") {
     response.setHeader("Allow", "GET");
     return sendError(response, 405, "method_not_allowed", "only GET requests are available on this endpoint");
@@ -275,7 +388,7 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/api/summary") {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
-    return sendJson(response, 200, summary);
+    return sendJson(response, 200, getSummary());
   }
   if (url.pathname === "/api/devices") {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
@@ -293,7 +406,8 @@ const server = http.createServer(async (request, response) => {
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`NexusFlow preview server running at http://127.0.0.1:${PORT}`);
-  console.log("Preview endpoints: /api/health, /api/summary, /api/devices, /api/telemetry, /api/rules, POST /api/rules/validate");
+  console.log("Preview endpoints: /api/health, /api/summary, /api/devices, /api/telemetry, /api/rules");
+  console.log("Demo mutations: POST /api/devices, POST /api/rules/validate, POST /api/rules, PATCH /api/rules/:id");
 });
 
 server.on("error", (error) => {

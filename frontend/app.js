@@ -6,15 +6,26 @@ const fallbackDevices = [
 ];
 
 const fallbackSummary = {
-  devicesOnline: 12,
-  devicesTotal: 16,
+  devicesOnline: 3,
+  devicesTotal: 4,
   eventsToday: 248,
   rulesTriggered: 3,
   responseTimeMs: 84,
 };
 
+const fallbackRules = [
+  { id: "rule-cold-room-temp", name: "Cold room temperature high", metric: "temperature", operator: ">", threshold: 8, unit: "°C", severity: "critical", status: "active", location: "Storage A", lastTriggered: "2m ago" },
+  { id: "rule-greenhouse-humidity", name: "Humidity threshold reached", metric: "humidity", operator: ">", threshold: 70, unit: "%", severity: "warning", status: "active", location: "Greenhouse", lastTriggered: "18m ago" },
+  { id: "rule-pump-flow", name: "Flow rate below target", metric: "flow", operator: "<", threshold: 12, unit: "L/min", severity: "warning", status: "active", location: "Pump 02", lastTriggered: "41m ago" },
+];
+const metricUnits = { temperature: "°C", humidity: "%", flow: "L/min", pressure: "kPa" };
+
 let devices = fallbackDevices;
+let rules = fallbackRules;
 let deviceTotal = fallbackSummary.devicesTotal;
+let selectedDeviceStatus = "all";
+let devicePage = 0;
+const devicePageSize = 4;
 
 const chartSets = {
   temperature: {
@@ -38,8 +49,14 @@ let toastTimer;
 
 function renderDevices(query = "") {
   const rows = document.querySelector("#device-rows");
-  const matching = devices.filter((device) => `${device.name} ${device.id} ${device.status}`.toLowerCase().includes(query.toLowerCase()));
-  rows.innerHTML = matching.map((device, index) => {
+  const matching = devices.filter((device) => {
+    const matchesQuery = `${device.name} ${device.id} ${device.status}`.toLowerCase().includes(query.toLowerCase());
+    return matchesQuery && (selectedDeviceStatus === "all" || device.status.toLowerCase() === selectedDeviceStatus);
+  });
+  const pageCount = Math.max(1, Math.ceil(matching.length / devicePageSize));
+  devicePage = Math.min(devicePage, pageCount - 1);
+  const visible = matching.slice(devicePage * devicePageSize, (devicePage + 1) * devicePageSize);
+  rows.innerHTML = visible.map((device, index) => {
     const statusClass = device.status.toLowerCase();
     return `<tr>
       <td><div class="device-name"><span class="device-icon icon-${index % 4 + 1}">${escapeHtml(device.icon)}</span><span>${escapeHtml(device.name)}<small class="device-id">${escapeHtml(device.id)}</small></span></div></td>
@@ -48,10 +65,13 @@ function renderDevices(query = "") {
       <td>${escapeHtml(device.seen)}</td>
     </tr>`;
   }).join("");
-  document.querySelector("#device-count").textContent = matching.length;
-  document.querySelector("#device-total").textContent = deviceTotal;
+  document.querySelector("#device-count").textContent = visible.length;
+  document.querySelector("#device-total").textContent = matching.length;
   document.querySelector("#empty-state").hidden = matching.length > 0;
   rows.hidden = matching.length === 0;
+  document.querySelector("#device-page-status").textContent = `Page ${devicePage + 1} of ${pageCount}`;
+  document.querySelector("#previous-devices").disabled = devicePage === 0;
+  document.querySelector("#next-devices").disabled = devicePage >= pageCount - 1;
 }
 
 function escapeHtml(value) {
@@ -62,6 +82,44 @@ function escapeHtml(value) {
     "\"": "&quot;",
     "'": "&#39;",
   })[character]);
+}
+
+function formatRuleCondition(rule) {
+  const metric = chartSets[rule.metric]?.label || rule.metric;
+  return `${metric} ${rule.operator} ${rule.threshold} ${rule.unit}${rule.location ? ` · ${rule.location}` : ""}`;
+}
+
+function renderRules() {
+  const preview = document.querySelector("#rule-list");
+  const managed = document.querySelector("#rules-management-list");
+  const severityIcon = { critical: "!", warning: "↗", info: "i" };
+  const recent = [...rules].reverse().slice(0, 4);
+  preview.innerHTML = recent.map((rule) => {
+    const severity = ["critical", "warning", "info"].includes(rule.severity) ? rule.severity : "info";
+    return `<article class="rule-item"><span class="rule-symbol rule-${severity}">${severityIcon[severity]}</span><div class="rule-copy"><strong>${escapeHtml(rule.name)}</strong><span>${escapeHtml(formatRuleCondition(rule))}</span></div><span class="rule-time">${escapeHtml(rule.lastTriggered || "Never")}</span></article>`;
+  }).join("");
+  managed.innerHTML = rules.map((rule) => `<div class="managed-rule"><div class="rule-copy"><strong>${escapeHtml(rule.name)}</strong><span>${escapeHtml(formatRuleCondition(rule))} · ${escapeHtml(rule.status)}</span></div><button class="rule-toggle" type="button" data-rule-id="${escapeHtml(rule.id)}" data-status="${escapeHtml(rule.status)}">${rule.status === "active" ? "Pause" : "Activate"}</button></div>`).join("")
+    || '<p class="dialog-empty">No rules yet. Add one using the form above.</p>';
+  document.querySelector("#active-rule-count").textContent = rules.filter((rule) => rule.status === "active").length;
+  document.querySelector("#notification-dot").hidden = !rules.some((rule) => rule.status === "active" && rule.lastTriggered !== "Never");
+  renderNotifications();
+  managed.querySelectorAll(".rule-toggle").forEach((button) => button.addEventListener("click", async () => {
+    const status = button.dataset.status === "active" ? "paused" : "active";
+    try {
+      await fetchJson(`/api/rules/${encodeURIComponent(button.dataset.ruleId)}`, { method: "PATCH", body: JSON.stringify({ status }) });
+      await loadDashboardData();
+      showToast(`Rule ${status === "active" ? "activated" : "paused"}.`);
+    } catch (error) {
+      showToast(error.message || "Could not update the rule.");
+    }
+  }));
+}
+
+function renderNotifications() {
+  const list = document.querySelector("#notifications-list");
+  const alerts = rules.filter((rule) => rule.status === "active" && rule.lastTriggered !== "Never");
+  list.innerHTML = alerts.map((rule) => `<article class="notification-item"><strong>${escapeHtml(rule.name)}</strong><span>${escapeHtml(formatRuleCondition(rule))}</span><small>${escapeHtml(rule.lastTriggered)}</small></article>`).join("")
+    || '<p class="dialog-empty">No recent active alerts.</p>';
 }
 
 function renderSummary(summary) {
@@ -103,10 +161,16 @@ function normalizeDevices(payload) {
   });
 }
 
-async function fetchJson(path) {
-  const response = await fetch(path, { headers: { Accept: "application/json" } });
-  if (!response.ok) throw new Error(`request failed with ${response.status}`);
-  return response.json();
+async function fetchJson(path, options = {}) {
+  const headers = { Accept: "application/json", ...(options.body ? { "Content-Type": "application/json" } : {}), ...options.headers };
+  const response = await fetch(path, { ...options, headers });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(payload.error?.message || `request failed with ${response.status}`);
+    error.fields = payload.error?.fields || [];
+    throw error;
+  }
+  return payload;
 }
 
 async function loadTelemetry() {
@@ -138,9 +202,10 @@ async function loadTelemetry() {
 
 async function loadDashboardData() {
   let usingFallback = false;
-  const [summaryResult, devicesResult] = await Promise.allSettled([
+  const [summaryResult, devicesResult, rulesResult] = await Promise.allSettled([
     fetchJson("/api/summary"),
     fetchJson("/api/devices"),
+    fetchJson("/api/rules"),
   ]);
 
   if (summaryResult.status === "fulfilled") {
@@ -167,10 +232,82 @@ async function loadDashboardData() {
     usingFallback = true;
   }
 
+  if (rulesResult.status === "fulfilled" && Array.isArray(rulesResult.value.items)) {
+    rules = rulesResult.value.items;
+  } else {
+    rules = fallbackRules;
+    usingFallback = true;
+  }
+
   renderDevices(document.querySelector("#device-search").value.trim());
+  renderRules();
   document.querySelector("#dashboard-data-source").textContent = usingFallback
     ? "Built-in sample fallback · API unavailable"
     : "API sample data · Loaded just now";
+}
+
+async function submitDevice(event) {
+  event.preventDefault();
+  const payload = {
+    name: document.querySelector("#device-name").value,
+    metric: document.querySelector("#device-metric").value,
+    reading: Number(document.querySelector("#device-reading").value),
+  };
+  try {
+    await fetchJson("/api/devices", { method: "POST", body: JSON.stringify(payload) });
+    document.querySelector("#device-dialog").close();
+    document.querySelector("#device-form").reset();
+    devicePage = 0;
+    await loadDashboardData();
+    showToast("Simulated device added to this preview session.");
+  } catch (error) {
+    showToast(error.message || "Could not add the sample device.");
+  }
+}
+
+async function submitRule(event) {
+  event.preventDefault();
+  const metric = document.querySelector("#rule-metric").value;
+  const payload = {
+    name: document.querySelector("#rule-name").value,
+    metric,
+    operator: document.querySelector("#rule-operator").value,
+    threshold: Number(document.querySelector("#rule-threshold").value),
+    unit: metricUnits[metric],
+    severity: document.querySelector("#rule-severity").value,
+  };
+  const location = document.querySelector("#rule-location").value.trim();
+  if (location) payload.location = location;
+  try {
+    await fetchJson("/api/rules/validate", { method: "POST", body: JSON.stringify(payload) });
+    await fetchJson("/api/rules", { method: "POST", body: JSON.stringify(payload) });
+    document.querySelector("#rules-dialog").close();
+    document.querySelector("#rule-form").reset();
+    await loadDashboardData();
+    showToast("Sample rule added. It will reset when the preview server restarts.");
+  } catch (error) {
+    showToast(error.message || "Could not add the sample rule.");
+  }
+}
+
+function cycleDeviceFilter() {
+  const filters = ["all", "online", "warning", "offline"];
+  selectedDeviceStatus = filters[(filters.indexOf(selectedDeviceStatus) + 1) % filters.length];
+  const labels = { all: "All status", online: "Online", warning: "Warning", offline: "Offline" };
+  const button = document.querySelector("#device-filter");
+  document.querySelector("#device-filter-label").textContent = labels[selectedDeviceStatus];
+  button.setAttribute("aria-label", `Filter devices by status: ${labels[selectedDeviceStatus]}. Click to change filter.`);
+  devicePage = 0;
+  renderDevices(document.querySelector("#device-search").value.trim());
+}
+
+function showDialog(selector) {
+  const dialog = document.querySelector(selector);
+  if (!dialog.open) dialog.showModal();
+}
+
+async function refreshRules() {
+  await loadDashboardData();
 }
 
 function linePath(points) {
@@ -209,7 +346,10 @@ function showToast(message) {
   toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 2600);
 }
 
-document.querySelector("#device-search").addEventListener("input", (event) => renderDevices(event.target.value.trim()));
+document.querySelector("#device-search").addEventListener("input", (event) => {
+  devicePage = 0;
+  renderDevices(event.target.value.trim());
+});
 document.querySelector("#metric-select").addEventListener("change", loadTelemetry);
 document.querySelectorAll(".range-button").forEach((button) => {
   button.addEventListener("click", async () => {
@@ -218,9 +358,47 @@ document.querySelectorAll(".range-button").forEach((button) => {
     await loadTelemetry();
   });
 });
-document.querySelector("#add-device").addEventListener("click", () => showToast("Device connection will be added after the integration requirements are confirmed."));
-document.querySelector("#add-rule").addEventListener("click", () => showToast("Rule management is a preview. Rule behavior is awaiting project requirements."));
-document.querySelector("#device-filter").addEventListener("click", () => showToast("Status filtering is not connected in this prototype."));
+document.querySelector("#add-device").addEventListener("click", () => showDialog("#device-dialog"));
+document.querySelector("#device-form").addEventListener("submit", submitDevice);
+document.querySelector("#add-rule").addEventListener("click", () => showDialog("#rules-dialog"));
+document.querySelector("#rule-form").addEventListener("submit", submitRule);
+document.querySelector("#rule-metric").addEventListener("change", (event) => {
+  document.querySelector("#rule-unit").textContent = metricUnits[event.target.value];
+});
+document.querySelector("#device-filter").addEventListener("click", cycleDeviceFilter);
+document.querySelector("#previous-devices").addEventListener("click", () => {
+  if (devicePage > 0) devicePage -= 1;
+  renderDevices(document.querySelector("#device-search").value.trim());
+});
+document.querySelector("#next-devices").addEventListener("click", () => {
+  devicePage += 1;
+  renderDevices(document.querySelector("#device-search").value.trim());
+});
+document.querySelector("#view-all-devices").addEventListener("click", (event) => {
+  event.preventDefault();
+  document.querySelector("#device-search").value = "";
+  selectedDeviceStatus = "all";
+  document.querySelector("#device-filter-label").textContent = "All status";
+  devicePage = 0;
+  renderDevices();
+});
+document.querySelector("#view-all-rules").addEventListener("click", (event) => {
+  event.preventDefault();
+  showDialog("#rules-dialog");
+});
+document.querySelector("#notification-button").addEventListener("click", () => showDialog("#notifications-dialog"));
+document.querySelector("#settings-link").addEventListener("click", (event) => {
+  event.preventDefault();
+  showDialog("#settings-dialog");
+});
+document.querySelector("#refresh-dashboard").addEventListener("click", async () => {
+  document.querySelector("#settings-data-state").textContent = "Refreshing sample data…";
+  await loadDashboardData();
+  document.querySelector("#settings-data-state").textContent = "Dashboard data refreshed just now.";
+});
+document.querySelectorAll("[data-dialog-close]").forEach((button) => button.addEventListener("click", () => {
+  document.querySelector(`#${button.dataset.dialogClose}`).close();
+}));
 document.querySelector(".notice-close").addEventListener("click", () => document.querySelector(".demo-notice").remove());
 
 renderDevices();

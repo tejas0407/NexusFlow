@@ -9,14 +9,15 @@ flowchart LR
     Person[User] --> Browser[Browser dashboard]
     Browser -->|GET / and static assets| Server[Node.js preview server]
     Browser -->|GET /api/*| Router[HTTP route dispatcher]
+    Browser -->|POST simulated devices and rules; PATCH rule status| Router
     Server --> Router
-    Router --> Fixtures[(In-memory sample fixtures)]
+    Router --> Fixtures[(In-memory sample and session data)]
     Fixtures -->|JSON: summary, devices, telemetry, rules| Browser
     Router -->|unknown route or invalid query| Errors[JSON error response]
     Errors --> Browser
 ```
 
-The server in `backend/server.js` uses Node.js built-ins only. It serves the files under `frontend/` and provides read-only sample endpoints for health, summary, devices, telemetry, and rules. The frontend requests the summary, device, and selected telemetry endpoints and keeps built-in sample fallbacks for direct-file viewing or API failures; rule activity still uses frontend fixtures. The values are illustrative, the process does not persist changes, and the API is bound to `127.0.0.1` for local preview use.
+The server in `backend/server.js` uses Node.js built-ins only. It serves the files under `frontend/` and provides sample endpoints for health, summary, devices, telemetry, and rules. The frontend reads summary, device, telemetry, and rule data; it keeps built-in sample fallbacks for direct-file viewing or API failures. Demo device and rule changes are held in memory and reset when the server restarts. The values are illustrative, and the API is bound to `127.0.0.1` for local preview use.
 
 ## Intended end-to-end system (planned)
 
@@ -42,8 +43,8 @@ This target flow is a design direction, not a statement that these components al
 
 | Component | Responsibility | Status |
 |---|---|---|
-| Dashboard | Display summary, device status, telemetry charts, and rule activity. | Summary, device list, and chart controls read the sample API with built-in fallbacks; rule activity remains frontend fixtures. |
-| Preview server and API | Serve the frontend, provide sample JSON, and validate proposed rule shapes. | Implemented for local preview; sample listing and validation only, with no persistence or rule execution. |
+| Dashboard | Display summary, device status, telemetry charts, and rule activity. | Reads sample APIs with fallbacks; device status filters, paging, rule management, and notification dialogs are interactive. |
+| Preview server and API | Serve the frontend, provide sample JSON, and manage preview devices and rules. | Implemented for local preview; changes are in-memory, with no durable storage, hardware feed, or automated rule execution. |
 | Ingestion adapter | Receive data from selected devices or a simulator and normalize it. | Planned; source and protocol not confirmed. |
 | Telemetry storage | Retain readings and support time-range queries. | Planned; storage requirements not confirmed. |
 | Rule evaluator | Compare validated readings with configured rules and produce events. | Planned; only sample rule records exist. |

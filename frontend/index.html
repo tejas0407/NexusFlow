@@ -36,8 +36,8 @@
 
         <div class="nav-label nav-label-spaced">MANAGE</div>
         <nav class="nav-list">
-          <a class="nav-item" href="#overview"><span class="nav-icon">◷</span> Activity</a>
-          <a class="nav-item" href="#overview"><span class="nav-icon">⚙</span> Settings</a>
+          <a class="nav-item" href="#rules"><span class="nav-icon">◷</span> Activity</a>
+          <a class="nav-item" id="settings-link" href="#settings"><span class="nav-icon">⚙</span> Settings</a>
         </nav>
 
         <div class="sidebar-bottom">
@@ -59,7 +59,7 @@
           <div class="breadcrumbs"><span>Workspace</span><span class="crumb-sep">/</span><strong>Overview</strong></div>
           <div class="topbar-actions">
             <span class="preview-pill"><span class="pulse-dot"></span> Preview mode</span>
-            <button class="icon-button" type="button" aria-label="Notifications"><span>♧</span><i></i></button>
+            <button class="icon-button" id="notification-button" type="button" aria-label="Open sample notifications"><span>♧</span><i id="notification-dot"></i></button>
             <div class="top-avatar" aria-label="Tejas Singh">TS</div>
           </div>
         </header>
@@ -79,8 +79,8 @@
           <section class="metric-grid" aria-label="Environment summary">
             <article class="metric-card">
               <div class="metric-top"><span class="metric-label">Devices online</span><span class="metric-icon icon-mint">◉</span></div>
-              <div class="metric-main"><strong id="summary-online">12</strong><span class="metric-total" id="summary-total">/ 16</span><span class="metric-change change-good">↗ 2</span></div>
-              <div class="metric-foot"><span class="status-dot green"></span> <span id="summary-online-foot">12 connected · 4 offline</span></div>
+              <div class="metric-main"><strong id="summary-online">3</strong><span class="metric-total" id="summary-total">/ 4</span><span class="metric-change change-good">↗ 2</span></div>
+              <div class="metric-foot"><span class="status-dot green"></span> <span id="summary-online-foot">3 connected · 1 offline</span></div>
             </article>
             <article class="metric-card">
               <div class="metric-top"><span class="metric-label">Events today</span><span class="metric-icon icon-blue">⌁</span></div>
@@ -115,20 +115,16 @@
 
           <div class="lower-grid">
             <section class="panel devices-panel" id="devices">
-              <div class="panel-heading compact-heading"><div><h2>Devices</h2><p class="panel-subtitle">A snapshot of your connected equipment</p></div><a class="text-link" href="#devices">View all <span>→</span></a></div>
-              <div class="device-toolbar"><div class="device-search"><span>⌕</span><label class="sr-only" for="device-search">Search devices</label><input id="device-search" type="search" placeholder="Search devices" autocomplete="off" /></div><button class="filter-button" id="device-filter" type="button">All status <span>⌄</span></button></div>
+              <div class="panel-heading compact-heading"><div><h2>Devices</h2><p class="panel-subtitle">A snapshot of your connected equipment</p></div><a class="text-link" id="view-all-devices" href="#devices">View all <span>→</span></a></div>
+              <div class="device-toolbar"><div class="device-search"><span>⌕</span><label class="sr-only" for="device-search">Search devices</label><input id="device-search" type="search" placeholder="Search devices" autocomplete="off" /></div><button class="filter-button" id="device-filter" type="button" aria-label="Filter devices by status: All status. Click to change filter."><span id="device-filter-label">All status</span><span aria-hidden="true">⌄</span></button></div>
               <div class="device-table-wrap"><table class="device-table"><thead><tr><th>DEVICE</th><th>LAST READING</th><th>STATUS</th><th>LAST SEEN</th></tr></thead><tbody id="device-rows"></tbody></table><div class="empty-state" id="empty-state" hidden>No devices match your search.</div></div>
-              <div class="table-footer"><span>Showing <strong id="device-count">4</strong> of <span id="device-total">16</span> devices</span><div><button class="pagination-button" type="button" disabled aria-label="Previous page">‹</button><button class="pagination-button" type="button" aria-label="Next page">›</button></div></div>
+              <div class="table-footer"><span>Showing <strong id="device-count">4</strong> of <span id="device-total">4</span> devices <small id="device-page-status">Page 1 of 1</small></span><div><button class="pagination-button" id="previous-devices" type="button" disabled aria-label="Previous devices">‹</button><button class="pagination-button" id="next-devices" type="button" disabled aria-label="Next devices">›</button></div></div>
             </section>
 
             <section class="panel rules-panel" id="rules">
-              <div class="panel-heading compact-heading"><div><h2>Rule activity</h2><p class="panel-subtitle">Recent sample alerts and conditions</p></div><a class="text-link" href="#rules">View all <span>→</span></a></div>
-              <div class="rule-list">
-                <article class="rule-item"><span class="rule-symbol rule-critical">!</span><div class="rule-copy"><strong>Cold room temperature high</strong><span>Temperature &gt; 8°C · Storage A</span></div><span class="rule-time">2m ago</span></article>
-                <article class="rule-item"><span class="rule-symbol rule-warning">↗</span><div class="rule-copy"><strong>Humidity threshold reached</strong><span>Humidity &gt; 70% · Greenhouse</span></div><span class="rule-time">18m ago</span></article>
-                <article class="rule-item"><span class="rule-symbol rule-warning">↘</span><div class="rule-copy"><strong>Flow rate below target</strong><span>Flow rate &lt; 12 L/min · Pump 02</span></div><span class="rule-time">41m ago</span></article>
-              </div>
-              <div class="rule-footer"><span><span class="status-dot green"></span> 8 active rules</span><button class="text-link-button" id="add-rule" type="button">Manage rules <span>→</span></button></div>
+              <div class="panel-heading compact-heading"><div><h2>Rule activity</h2><p class="panel-subtitle">Recent sample alerts and conditions</p></div><a class="text-link" id="view-all-rules" href="#rules">View all <span>→</span></a></div>
+              <div class="rule-list" id="rule-list"></div>
+              <div class="rule-footer"><span><span class="status-dot green"></span> <strong id="active-rule-count">3</strong> active rules</span><button class="text-link-button" id="add-rule" type="button">Manage rules <span>→</span></button></div>
             </section>
           </div>
 
@@ -136,6 +132,36 @@
         </div>
       </main>
     </div>
+
+    <dialog class="app-dialog" id="device-dialog" aria-labelledby="device-dialog-title">
+      <div class="dialog-head"><div><h2 id="device-dialog-title">Add a sample device</h2><p>Creates a simulated device for this preview session.</p></div><button class="dialog-close" type="button" data-dialog-close="device-dialog" aria-label="Close">×</button></div>
+      <form id="device-form" class="dialog-form">
+        <label>Device name<input id="device-name" name="name" required maxlength="50" placeholder="e.g. Loading Bay Sensor" /></label>
+        <label>Metric<select id="device-metric" name="metric"><option value="temperature">Temperature</option><option value="humidity">Humidity</option><option value="flow">Flow rate</option><option value="pressure">Pressure</option></select></label>
+        <label>Current reading<input id="device-reading" name="reading" type="number" step="any" required value="22" /></label>
+        <p class="dialog-hint">This sample device is held in memory and resets when the server restarts.</p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-dialog-close="device-dialog">Cancel</button><button class="button button-primary" type="submit">Add device</button></div>
+      </form>
+    </dialog>
+    <dialog class="app-dialog app-dialog-wide" id="rules-dialog" aria-labelledby="rules-dialog-title">
+      <div class="dialog-head"><div><h2 id="rules-dialog-title">Rule management</h2><p>Validate and manage sample rules for this preview session.</p></div><button class="dialog-close" type="button" data-dialog-close="rules-dialog" aria-label="Close">×</button></div>
+      <form id="rule-form" class="dialog-form rule-form">
+        <label>Rule name<input id="rule-name" name="name" required maxlength="80" placeholder="e.g. Freezer temperature high" /></label>
+        <div class="dialog-form-row"><label>Metric<select id="rule-metric" name="metric"><option value="temperature">Temperature</option><option value="humidity">Humidity</option><option value="flow">Flow rate</option><option value="pressure">Pressure</option></select></label><label>Condition<select id="rule-operator" name="operator"><option value="&gt;">Above</option><option value="&gt;=">At or above</option><option value="&lt;">Below</option><option value="&lt;=">At or below</option></select></label><label>Threshold (<span id="rule-unit">°C</span>)<input id="rule-threshold" name="threshold" type="number" step="any" required value="8" /></label></div>
+        <div class="dialog-form-row"><label>Severity<select id="rule-severity" name="severity"><option value="warning">Warning</option><option value="critical">Critical</option><option value="info">Info</option></select></label><label>Location (optional)<input id="rule-location" name="location" maxlength="80" placeholder="e.g. Cold storage" /></label></div>
+        <div class="dialog-actions"><span class="dialog-hint">Sample rules are in memory; no alert action runs.</span><button class="button button-primary" type="submit">Validate &amp; add rule</button></div>
+      </form>
+      <h3 class="dialog-section-title">Current rules</h3><div class="rules-management-list" id="rules-management-list"></div>
+    </dialog>
+    <dialog class="app-dialog" id="notifications-dialog" aria-labelledby="notifications-title">
+      <div class="dialog-head"><div><h2 id="notifications-title">Recent sample alerts</h2><p>Illustrative activity from the sample rule list.</p></div><button class="dialog-close" type="button" data-dialog-close="notifications-dialog" aria-label="Close">×</button></div>
+      <div class="notifications-list" id="notifications-list"></div>
+    </dialog>
+    <dialog class="app-dialog" id="settings-dialog" aria-labelledby="settings-title">
+      <div class="dialog-head"><div><h2 id="settings-title">Workspace settings</h2><p>Local preview configuration.</p></div><button class="dialog-close" type="button" data-dialog-close="settings-dialog" aria-label="Close">×</button></div>
+      <div class="settings-card"><strong>Northstar Labs</strong><span>Sample workspace · local in-memory data</span><span id="settings-data-state">Dashboard data is ready to refresh.</span></div>
+      <div class="dialog-actions"><button class="button button-primary" id="refresh-dashboard" type="button">Refresh dashboard data</button></div>
+    </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>

@@ -4,7 +4,7 @@
 
 ## Status
 
-The repository includes assignment notes, an architecture overview, a starter plan, and a responsive dashboard prototype. Summary cards, device list, and telemetry charts load illustrative sample data from the local preview API, with built-in sample fallbacks. Real device integrations, rule behavior, and final requirements remain to be confirmed.
+The repository includes assignment notes, an architecture overview, a starter plan, and a responsive dashboard prototype. Summary cards, device list, telemetry charts, device filters, and sample rule management use the local preview API, with built-in sample fallbacks. Real device integrations, automated rule execution, and final requirements remain to be confirmed.
 
 ## Project at a glance
 
@@ -28,15 +28,18 @@ The assignment letter contains both the one-month project completion field and t
 
 ## Getting started
 
-Run `node backend/server.js` from the repository root and open `http://127.0.0.1:4173` to view the frontend with the local preview API. The server uses Node.js built-ins and needs no package installation. Summary cards, device list, and telemetry chart controls use the API when it is available and switch to built-in sample values when opened directly or when the API is unavailable. The API currently returns in-memory sample data; no live IoT feeds or persistent storage are connected yet. Keep credentials and private configuration out of Git; use an example environment file for variable names.
+Run `node backend/server.js` from the repository root and open `http://127.0.0.1:4173` to view the frontend with the local preview API. The server uses Node.js built-ins and needs no package installation. Summary cards, device list, and telemetry chart controls use the API when it is available and switch to built-in sample values when opened directly or when the API is unavailable. You can add simulated devices and sample rules, change rule status, filter and page through devices, and open sample notifications. Mutations last only for the current server session and reset when it restarts; no live IoT feeds or durable storage are connected yet. Keep credentials and private configuration out of Git; use an example environment file for variable names.
 
 ### Preview API
 
 - `GET /api/health`
 - `GET /api/summary`
 - `GET /api/devices`
+- `POST /api/devices` (create an in-memory simulated device)
 - `GET /api/telemetry?metric=temperature&range=6H` (`temperature`, `humidity`, or `pressure`; ranges `1H`, `6H`, or `24H`)
 - `GET /api/rules`
+- `POST /api/rules` (validate and create an in-memory sample rule)
+- `PATCH /api/rules/{id}` (set a sample rule to `active` or `paused`)
 - `POST /api/rules/validate` (validate a rule JSON body; does not save it)
 
 Successful responses include sample data. Errors use a consistent `{ "error": { "code": "...", "message": "..." }, "sample": true }` shape. The telemetry endpoint defaults to `temperature` and `6H`; it rejects unsupported or repeated query parameters and invalid metric or range values.

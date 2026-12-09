@@ -32,6 +32,16 @@ A rule validation request uses this JSON shape:
 
 Unknown fields are rejected. Numeric ranges and rule actions remain unspecified until requirements are confirmed. The rule list adds server-side `id` and `lastTriggered` fields to its sample records; these are not accepted in validation input.
 
+## Device endpoints
+
+### `GET /api/devices`
+
+Returns the current sample and simulated devices as `{ "items": [...], "sample": true }`.
+
+### `POST /api/devices`
+
+Creates an in-memory simulated device from `{ "name", "metric", "reading" }`. `metric` must be `temperature`, `humidity`, `flow`, or `pressure`; the server assigns the unit, identifier, online status, and last-seen time. It returns HTTP 201. The device disappears when the preview server restarts.
+
 ## Rule endpoints
 
 ### `GET /api/rules`
@@ -62,3 +72,11 @@ A valid request returns HTTP 200:
 ```
 
 Invalid rule fields return HTTP 422 with `error.code` set to `invalid_rule` and a `fields` array of `{ "field", "message" }` entries. Unsupported media types, malformed JSON, empty bodies, and oversized bodies return 415, 400, 400, and 413 respectively, using the common error envelope documented in the README.
+
+### `POST /api/rules`
+
+Accepts the same rule model and validation as the validation endpoint, then adds the rule to the current in-memory preview list. Returns HTTP 201. The rule is not persisted and is not evaluated against telemetry.
+
+### `PATCH /api/rules/{id}`
+
+Accepts `{ "status": "active" }` or `{ "status": "paused" }` and updates the sample rule for the rest of the current server session. It does not enable a rule engine or trigger notifications.

@@ -79,3 +79,10 @@ Add dated entries as work proceeds. Record completed outcomes, decisions, blocke
 - Documented a rule shape and added validation-only `POST /api/rules/validate`, including field-level errors, metric/unit checks, allowed operators, and request size/content-type handling.
 - Kept `GET /api/rules` as a sample listing; validation does not create or persist rules.
 - Next: connect rule activity and agreed controls to the frontend.
+
+### 9 December 2026 — Interactive dashboard prototype
+
+- Connected the device list to status filters and working pagination, and added in-memory simulated device creation.
+- Added rule creation through the validation API, rule pause/resume controls, recent sample notifications, and a dashboard refresh action.
+- All mutations reset when the preview server restarts; no hardware feed, durable database, or automated rule evaluation is connected.
+- Next: complete the integration review and prepare the final project demo and report.
