@@ -22,7 +22,7 @@
 
         <div class="workspace-picker">
           <span class="workspace-avatar">N</span>
-          <span class="workspace-copy"><strong>Northstar Labs</strong><small>Workspace</small></span>
+          <span class="workspace-copy"><strong>NexusFlow</strong><small>Project workspace</small></span>
           <span class="chevron" aria-hidden="true">⌄</span>
         </div>
 
@@ -58,7 +58,6 @@
         <header class="topbar">
           <div class="breadcrumbs"><span>Workspace</span><span class="crumb-sep">/</span><strong>Overview</strong></div>
           <div class="topbar-actions">
-            <span class="preview-pill"><span class="pulse-dot"></span> Preview mode</span>
             <button class="icon-button" id="notification-button" type="button" aria-label="Open sample notifications"><span>♧</span><i id="notification-dot"></i></button>
             <div class="top-avatar" aria-label="Tejas Singh">TS</div>
           </div>
@@ -74,7 +73,7 @@
             <button class="button button-primary" id="add-device" type="button"><span class="plus">＋</span> Add device</button>
           </section>
 
-          <div class="demo-notice"><span class="notice-mark">i</span><span><strong>Sample dashboard</strong> — values below are illustrative preview data. <span id="dashboard-data-source">Loading summary and devices…</span></span><button class="notice-close" type="button" aria-label="Dismiss sample data notice">×</button></div>
+          <div class="demo-notice"><span class="notice-mark">i</span><span><strong>NexusFlow workspace</strong> — dashboard values are illustrative sample data. <span id="dashboard-data-source">Loading summary and devices…</span></span><button class="notice-close" type="button" aria-label="Dismiss sample data notice">×</button></div>
 
           <section class="metric-grid" aria-label="Environment summary">
             <article class="metric-card">
@@ -108,7 +107,7 @@
                 <div class="range-switch" role="group" aria-label="Chart time range"><button class="range-button" data-range="1H" type="button">1H</button><button class="range-button is-selected" data-range="6H" type="button">6H</button><button class="range-button" data-range="24H" type="button">24H</button></div>
               </div>
             </div>
-            <div class="chart-legend"><span class="legend-line"></span><span id="chart-legend-label">Temperature</span><span class="legend-location">Northstar facility</span></div>
+            <div class="chart-legend"><span class="legend-line"></span><span id="chart-legend-label">Temperature</span><span class="legend-location">Sample environment</span></div>
             <div class="chart-container"><div class="y-axis" id="y-axis"><span>32°</span><span>28°</span><span>24°</span><span>20°</span><span>16°</span></div><div class="chart-area"><svg id="telemetry-chart" viewBox="0 0 840 220" role="img" aria-label="Illustrative temperature readings over time" preserveAspectRatio="none"><defs><linearGradient id="area-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#31b89b" stop-opacity=".18"/><stop offset="100%" stop-color="#31b89b" stop-opacity="0"/></linearGradient></defs><g class="grid-lines"><line x1="0" y1="12" x2="840" y2="12"/><line x1="0" y1="60" x2="840" y2="60"/><line x1="0" y1="108" x2="840" y2="108"/><line x1="0" y1="156" x2="840" y2="156"/><line x1="0" y1="204" x2="840" y2="204"/></g><path id="chart-area-fill" class="chart-fill" d=""/><path id="chart-line" class="chart-line" d=""/><g id="chart-points"></g></svg><div class="x-axis" id="x-axis"><span>08:00</span><span>09:00</span><span>10:00</span><span>11:00</span><span>12:00</span><span>13:00</span><span>14:00</span></div></div></div>
             <div class="chart-footnote"><span class="status-dot green"></span> Sample values <span class="footnote-divider">·</span> <span id="telemetry-data-source">Loading telemetry…</span></div>
           </section>
@@ -132,13 +131,13 @@
             <div class="panel-heading compact-heading"><div><h2>Recent activity</h2><p class="panel-subtitle">Sample rule events and status changes</p></div></div>
             <div class="activity-list" id="activity-list"></div>
           </section>
-          <footer class="page-footer"><span>NexusFlow <span class="footer-separator">·</span> IoT operations preview</span><span>Prototype interface <span class="footer-separator">·</span> Sample data only</span></footer>
+          <footer class="page-footer"><span>NexusFlow <span class="footer-separator">·</span> IoT operations workspace</span><span>Dashboard interface <span class="footer-separator">·</span> Sample data only</span></footer>
         </div>
       </main>
     </div>
 
     <dialog class="app-dialog" id="device-dialog" aria-labelledby="device-dialog-title">
-      <div class="dialog-head"><div><h2 id="device-dialog-title">Add a sample device</h2><p>Creates a simulated device for this preview session.</p></div><button class="dialog-close" type="button" data-dialog-close="device-dialog" aria-label="Close">×</button></div>
+      <div class="dialog-head"><div><h2 id="device-dialog-title">Add a sample device</h2><p>Creates a simulated device for this workspace session.</p></div><button class="dialog-close" type="button" data-dialog-close="device-dialog" aria-label="Close">×</button></div>
       <form id="device-form" class="dialog-form">
         <label>Device name<input id="device-name" name="name" required maxlength="50" placeholder="e.g. Loading Bay Sensor" /></label>
         <label>Metric<select id="device-metric" name="metric"><option value="temperature">Temperature</option><option value="humidity">Humidity</option><option value="flow">Flow rate</option><option value="pressure">Pressure</option></select></label>
@@ -148,7 +147,7 @@
       </form>
     </dialog>
     <dialog class="app-dialog app-dialog-wide" id="rules-dialog" aria-labelledby="rules-dialog-title">
-      <div class="dialog-head"><div><h2 id="rules-dialog-title">Rule management</h2><p>Validate and manage sample rules for this preview session.</p></div><button class="dialog-close" type="button" data-dialog-close="rules-dialog" aria-label="Close">×</button></div>
+      <div class="dialog-head"><div><h2 id="rules-dialog-title">Rule management</h2><p>Validate and manage sample rules for this workspace session.</p></div><button class="dialog-close" type="button" data-dialog-close="rules-dialog" aria-label="Close">×</button></div>
       <form id="rule-form" class="dialog-form rule-form">
         <label>Rule name<input id="rule-name" name="name" required maxlength="80" placeholder="e.g. Freezer temperature high" /></label>
         <div class="dialog-form-row"><label>Metric<select id="rule-metric" name="metric"><option value="temperature">Temperature</option><option value="humidity">Humidity</option><option value="flow">Flow rate</option><option value="pressure">Pressure</option></select></label><label>Condition<select id="rule-operator" name="operator"><option value="&gt;">Above</option><option value="&gt;=">At or above</option><option value="&lt;">Below</option><option value="&lt;=">At or below</option></select></label><label>Threshold (<span id="rule-unit">°C</span>)<input id="rule-threshold" name="threshold" type="number" step="any" required value="8" /></label></div>
@@ -162,8 +161,8 @@
       <div class="notifications-list" id="notifications-list"></div>
     </dialog>
     <dialog class="app-dialog" id="settings-dialog" aria-labelledby="settings-title">
-      <div class="dialog-head"><div><h2 id="settings-title">Workspace settings</h2><p>Local preview configuration.</p></div><button class="dialog-close" type="button" data-dialog-close="settings-dialog" aria-label="Close">×</button></div>
-      <div class="settings-card"><strong>Northstar Labs</strong><span>Sample workspace · local in-memory data</span><span id="settings-data-state">Dashboard data is ready to refresh.</span></div>
+      <div class="dialog-head"><div><h2 id="settings-title">Workspace settings</h2><p>Local workspace configuration.</p></div><button class="dialog-close" type="button" data-dialog-close="settings-dialog" aria-label="Close">×</button></div>
+      <div class="settings-card"><strong>NexusFlow</strong><span>Project workspace · sample data stored for this session</span><span id="settings-data-state">Dashboard data is ready to refresh.</span></div>
       <div class="dialog-actions"><button class="button button-primary" id="refresh-dashboard" type="button">Refresh dashboard data</button></div>
     </dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>

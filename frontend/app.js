@@ -295,7 +295,7 @@ async function submitDevice(event) {
     document.querySelector("#device-form").reset();
     devicePage = 0;
     await loadDashboardData();
-    showToast("Simulated device added to this preview session.");
+    showToast("Simulated device added to this workspace session.");
   } catch (error) {
     showToast(error.message || "Could not add the sample device.");
   }
@@ -320,7 +320,7 @@ async function submitRule(event) {
     document.querySelector("#rules-dialog").close();
     document.querySelector("#rule-form").reset();
     await loadDashboardData();
-    showToast("Sample rule added. It will reset when the preview server restarts.");
+    showToast("Sample rule added. It will reset when the server restarts.");
   } catch (error) {
     showToast(error.message || "Could not add the sample rule.");
   }
