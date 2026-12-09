@@ -47,6 +47,16 @@ let telemetryData = null;
 let telemetryRequestId = 0;
 let toastTimer;
 
+function updateDateAndGreeting(now = new Date()) {
+  const hour = now.getHours();
+  const greeting = hour >= 5 && hour < 12 ? "Good morning"
+    : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening";
+  document.querySelector("#current-date").textContent = new Intl.DateTimeFormat(undefined, {
+    weekday: "long", month: "long", day: "numeric",
+  }).format(now).toUpperCase();
+  document.querySelector("#time-greeting").textContent = greeting;
+}
+
 function renderDevices(query = "") {
   const rows = document.querySelector("#device-rows");
   const matching = devices.filter((device) => {
@@ -402,6 +412,8 @@ document.querySelectorAll("[data-dialog-close]").forEach((button) => button.addE
 document.querySelector(".notice-close").addEventListener("click", () => document.querySelector(".demo-notice").remove());
 
 renderDevices();
+updateDateAndGreeting();
+setInterval(updateDateAndGreeting, 60_000);
 renderChart();
 loadDashboardData();
 loadTelemetry();
