@@ -7,6 +7,7 @@ const path = require("node:path");
 const FRONTEND_DIR = path.resolve(__dirname, "..", "frontend");
 const PORT = Number(process.env.PORT) || 4173;
 const MAX_JSON_BODY_BYTES = 8 * 1024;
+const STORE_FILE = path.resolve(process.env.NEXUSFLOW_DATA_FILE || path.join(__dirname, "data", "store.json"));
 
 const ruleMetricUnits = Object.freeze({
   temperature: "°C",
@@ -18,8 +19,6 @@ const ruleOperators = new Set([">", ">=", "<", "<="]);
 const ruleSeverities = new Set(["info", "warning", "critical"]);
 const ruleStatuses = new Set(["active", "paused"]);
 
-// Preview fixtures keep the first backend slice usable before a device feed or
-// persistent store has been selected with the project mentor.
 const devices = [
   { id: "SNS-0482", name: "Cold Room Sensor 04", reading: 6.8, unit: "°C", metric: "temperature", status: "online", lastSeen: "Just now" },
   { id: "SNS-0317", name: "Greenhouse Humidity", reading: 68.2, unit: "%", metric: "humidity", status: "online", lastSeen: "12 sec ago" },
@@ -28,10 +27,14 @@ const devices = [
 ];
 
 const rules = [
-  { id: "rule-cold-room-temp", name: "Cold room temperature high", metric: "temperature", operator: ">", threshold: 8, unit: "°C", severity: "critical", status: "active", location: "Storage A", lastTriggered: "2m ago" },
-  { id: "rule-greenhouse-humidity", name: "Humidity threshold reached", metric: "humidity", operator: ">", threshold: 70, unit: "%", severity: "warning", status: "active", location: "Greenhouse", lastTriggered: "18m ago" },
-  { id: "rule-pump-flow", name: "Flow rate below target", metric: "flow", operator: "<", threshold: 12, unit: "L/min", severity: "warning", status: "active", location: "Pump 02", lastTriggered: "41m ago" },
+  { id: "rule-cold-room-temp", name: "Cold room temperature high", metric: "temperature", operator: ">", threshold: 6.5, unit: "°C", severity: "critical", status: "active", location: "Storage A", matchingDeviceIds: [] },
+  { id: "rule-greenhouse-humidity", name: "Humidity threshold reached", metric: "humidity", operator: ">", threshold: 65, unit: "%", severity: "warning", status: "active", location: "Greenhouse", matchingDeviceIds: [] },
+  { id: "rule-pump-flow", name: "Flow rate below target", metric: "flow", operator: "<", threshold: 15, unit: "L/min", severity: "warning", status: "active", location: "Pump 02", matchingDeviceIds: [] },
 ];
+const activity = [];
+const settings = { workspaceName: "NexusFlow", refreshIntervalSeconds: 30 };
+let eventSequence = 1;
+let persistenceQueue = Promise.resolve();
 
 const telemetry = {
   temperature: {
@@ -50,6 +53,14 @@ const telemetry = {
       "24H": [38, 42, 48, 45, 52, 57, 54, 50, 60, 66, 61, 74, 69],
     },
   },
+  flow: {
+    unit: "L/min",
+    ranges: {
+      "1H": [14.2, 14.4, 14.1, 14.8, 14.6, 14.9, 14.6],
+      "6H": [13.8, 14.1, 13.9, 14.5, 14.2, 14.8, 14.3, 15.1, 14.9, 15.4, 14.8, 15.2, 14.6],
+      "24H": [12.8, 13.1, 13.5, 13.2, 13.8, 14.1, 13.9, 14.4, 14.8, 14.5, 15.1, 14.9, 14.6],
+    },
+  },
   pressure: {
     unit: "kPa",
     ranges: {
@@ -60,10 +71,83 @@ const telemetry = {
   },
 };
 
-const summaryMetrics = {
-  eventsToday: 248,
-  responseTimeMs: 84,
-};
+function storeSnapshot() {
+  return { devices, rules, activity, settings, eventSequence };
+}
+
+function persistStore() {
+  persistenceQueue = persistenceQueue.then(async () => {
+    await fs.mkdir(path.dirname(STORE_FILE), { recursive: true });
+    const temporaryFile = `${STORE_FILE}.tmp`;
+    await fs.writeFile(temporaryFile, JSON.stringify(storeSnapshot(), null, 2), "utf8");
+    await fs.rename(temporaryFile, STORE_FILE);
+  });
+  return persistenceQueue;
+}
+
+async function initializeStore() {
+  try {
+    const stored = JSON.parse(await fs.readFile(STORE_FILE, "utf8"));
+    if (!Array.isArray(stored.devices) || !Array.isArray(stored.rules) || !Array.isArray(stored.activity)) {
+      throw new Error("data file does not contain a valid devices, rules, and activity store");
+    }
+    devices.splice(0, devices.length, ...stored.devices);
+    rules.splice(0, rules.length, ...stored.rules);
+    activity.splice(0, activity.length, ...stored.activity);
+    if (stored.settings && typeof stored.settings === "object") Object.assign(settings, stored.settings);
+    eventSequence = Number.isSafeInteger(stored.eventSequence) ? stored.eventSequence : 1;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    await persistStore();
+  }
+  evaluateRules();
+  await persistStore();
+}
+
+function recordActivity(type, title, message, severity = "info") {
+  activity.unshift({
+    id: `event-${eventSequence++}`,
+    type,
+    title,
+    message,
+    severity,
+    createdAt: new Date().toISOString(),
+    read: false,
+  });
+  if (activity.length > 200) activity.length = 200;
+}
+
+function nextId(prefix, collection) {
+  const max = collection.reduce((highest, item) => {
+    const match = item.id.match(new RegExp(`^${prefix}-(\\d+)$`));
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0);
+  return `${prefix}-${String(max + 1).padStart(4, "0")}`;
+}
+
+function ruleMatches(rule, reading) {
+  return rule.operator === ">" ? reading > rule.threshold
+    : rule.operator === ">=" ? reading >= rule.threshold
+      : rule.operator === "<" ? reading < rule.threshold
+        : reading <= rule.threshold;
+}
+
+function evaluateRules() {
+  for (const rule of rules) {
+    const matching = rule.status === "active"
+      ? devices.filter((device) => device.metric === rule.metric && device.status !== "offline" && ruleMatches(rule, device.reading))
+      : [];
+    const previous = new Set(rule.matchingDeviceIds || []);
+    const matchingIds = matching.map((device) => device.id);
+    for (const device of matching) {
+      if (!previous.has(device.id)) {
+        recordActivity("rule.triggered", rule.name, `${device.name}: ${device.reading} ${device.unit} ${rule.operator} ${rule.threshold} ${rule.unit}`, rule.severity);
+        rule.lastTriggered = new Date().toISOString();
+      }
+    }
+    rule.matchingDeviceIds = matchingIds;
+  }
+}
 
 function sendJson(response, statusCode, payload) {
   const body = JSON.stringify(payload, null, 2);
@@ -84,12 +168,14 @@ function sendError(response, statusCode, code, message) {
 }
 
 function getSummary() {
+  const today = new Date().toISOString().slice(0, 10);
+  const todaysActivity = activity.filter((event) => event.createdAt.startsWith(today));
   return {
     devicesOnline: devices.filter((device) => device.status !== "offline").length,
     devicesTotal: devices.length,
-    eventsToday: summaryMetrics.eventsToday,
-    rulesTriggered: rules.filter((rule) => rule.lastTriggered !== "Never").length,
-    responseTimeMs: summaryMetrics.responseTimeMs,
+    eventsToday: todaysActivity.length,
+    rulesTriggered: todaysActivity.filter((event) => event.type === "rule.triggered").length,
+    refreshIntervalSeconds: settings.refreshIntervalSeconds,
     sample: true,
   };
 }
@@ -215,9 +301,8 @@ async function createDeviceRequest(request, response) {
   if (result.errors.length) {
     return sendJson(response, 422, { error: { code: "invalid_device", message: "device failed validation", fields: result.errors }, sample: true });
   }
-  const sequence = devices.filter((device) => device.id.startsWith("SIM-")).length + 1;
   const device = {
-    id: `SIM-${String(sequence).padStart(4, "0")}`,
+    id: nextId("SIM", devices),
     name: result.name,
     reading: result.reading,
     unit: result.unit,
@@ -226,6 +311,9 @@ async function createDeviceRequest(request, response) {
     lastSeen: "Just now",
   };
   devices.push(device);
+  recordActivity("device.created", "Device added", `${device.name} was added to the workspace.`);
+  evaluateRules();
+  await persistStore();
   return sendJson(response, 201, { device, sample: true });
 }
 
@@ -236,27 +324,113 @@ async function createRuleRequest(request, response) {
   if (result.errors.length) {
     return sendJson(response, 422, { error: { code: "invalid_rule", message: "rule failed validation", fields: result.errors }, sample: true });
   }
-  const sequence = rules.filter((rule) => rule.id.startsWith("rule-custom-")).length + 1;
-  const rule = { id: `rule-custom-${sequence}`, ...result.rule, lastTriggered: "Never" };
+  const rule = { id: nextId("rule-custom", rules), ...result.rule, matchingDeviceIds: [] };
   rules.push(rule);
-  return sendJson(response, 201, { rule, sample: true });
+  recordActivity("rule.created", "Rule created", `${rule.name} is ${rule.status}.`);
+  evaluateRules();
+  await persistStore();
+  return sendJson(response, 201, { rule: presentRule(rule), sample: true });
 }
 
-async function updateRuleStatusRequest(request, response, id) {
+async function updateRuleRequest(request, response, id) {
   const input = await readJsonBody(request, response);
   if (input === undefined) return;
-  const fields = input && typeof input === "object" && !Array.isArray(input) ? Object.keys(input) : [];
-  if (!input || typeof input !== "object" || Array.isArray(input) || fields.length !== 1 || fields[0] !== "status"
-    || typeof input.status !== "string" || !ruleStatuses.has(input.status)) {
-    return sendJson(response, 422, {
-      error: { code: "invalid_rule_status", message: "provide only a status of active or paused", fields: [{ field: "status", message: "must be active or paused" }] },
-      sample: true,
-    });
-  }
   const rule = rules.find((item) => item.id === id);
   if (!rule) return sendError(response, 404, "rule_not_found", "rule was not found");
-  rule.status = input.status;
-  return sendJson(response, 200, { rule, sample: true });
+  const allowed = new Set(["name", "metric", "operator", "threshold", "unit", "severity", "status", "location"]);
+  const invalid = !input || typeof input !== "object" || Array.isArray(input)
+    ? [{ field: "body", message: "must be a JSON object" }]
+    : Object.keys(input).filter((field) => !allowed.has(field)).map((field) => ({ field, message: "is not supported" }));
+  if (!invalid.length && Object.keys(input).length === 0) invalid.push({ field: "body", message: "must include at least one field to update" });
+  if (invalid.length) return sendJson(response, 422, { error: { code: "invalid_rule", message: "rule update contains invalid fields", fields: invalid }, sample: true });
+  const value = (field) => Object.hasOwn(input, field) ? input[field] : rule[field];
+  const candidate = {
+    name: value("name"), metric: value("metric"), operator: value("operator"), threshold: value("threshold"),
+    unit: value("unit"), severity: value("severity"), status: value("status"),
+  };
+  const location = Object.hasOwn(input, "location") ? input.location : rule.location;
+  if (location !== undefined && location !== "") candidate.location = location;
+  const result = validateRule(candidate);
+  if (result.errors.length) return sendJson(response, 422, { error: { code: "invalid_rule", message: "rule failed validation", fields: result.errors }, sample: true });
+  const wasChanged = Object.keys(input).some((field) => input[field] !== rule[field]);
+  if (wasChanged) recordActivity("rule.updated", "Rule updated", `${rule.name} was updated.`);
+  const shouldRecheck = ["metric", "operator", "threshold", "status"].some((field) => Object.hasOwn(input, field) && input[field] !== rule[field]);
+  const matchingDeviceIds = shouldRecheck ? [] : rule.matchingDeviceIds || [];
+  if (Object.hasOwn(input, "location") && input.location === "") delete rule.location;
+  Object.assign(rule, result.rule, { matchingDeviceIds });
+  evaluateRules();
+  await persistStore();
+  return sendJson(response, 200, { rule: presentRule(rule), sample: true });
+}
+
+function presentRule(rule) {
+  const triggered = rule.lastTriggered ? new Date(rule.lastTriggered) : null;
+  const elapsedMinutes = triggered ? Math.max(0, Math.floor((Date.now() - triggered.getTime()) / 60_000)) : null;
+  const lastTriggered = elapsedMinutes === null ? "Never" : elapsedMinutes < 1 ? "Just now" : `${elapsedMinutes}m ago`;
+  const { matchingDeviceIds, ...publicRule } = rule;
+  return { ...publicRule, lastTriggered };
+}
+
+async function updateDeviceRequest(request, response, id) {
+  const input = await readJsonBody(request, response);
+  if (input === undefined) return;
+  const device = devices.find((item) => item.id === id);
+  if (!device) return sendError(response, 404, "device_not_found", "device was not found");
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return sendError(response, 422, "invalid_device", "device update must be a JSON object");
+  }
+  const fields = new Set(["name", "metric", "reading", "status"]);
+  const unsupported = Object.keys(input).filter((key) => !fields.has(key));
+  if (unsupported.length) return sendJson(response, 422, { error: { code: "invalid_device", message: "device update contains unsupported fields", fields: unsupported.map((field) => ({ field, message: "is not supported" })) }, sample: true });
+  const fieldValue = (field) => Object.hasOwn(input, field) ? input[field] : device[field];
+  const candidate = { name: fieldValue("name"), metric: fieldValue("metric"), reading: fieldValue("reading") };
+  const result = validateDevice(candidate);
+  if (result.errors.length) return sendJson(response, 422, { error: { code: "invalid_device", message: "device failed validation", fields: result.errors }, sample: true });
+  const statuses = new Set(["online", "warning", "offline"]);
+  if (input.status !== undefined && !statuses.has(input.status)) {
+    return sendJson(response, 422, { error: { code: "invalid_device", message: "device status must be online, warning, or offline", fields: [{ field: "status", message: "must be online, warning, or offline" }] }, sample: true });
+  }
+  const { errors, ...validFields } = result;
+  Object.assign(device, validFields, { status: input.status ?? device.status, lastSeen: "Just now" });
+  recordActivity("device.updated", "Device updated", `${device.name} was updated.`);
+  evaluateRules();
+  await persistStore();
+  return sendJson(response, 200, { device, sample: true });
+}
+
+async function deleteDeviceRequest(response, id) {
+  const index = devices.findIndex((device) => device.id === id);
+  if (index < 0) return sendError(response, 404, "device_not_found", "device was not found");
+  const [device] = devices.splice(index, 1);
+  recordActivity("device.deleted", "Device removed", `${device.name} was removed from the workspace.`);
+  evaluateRules();
+  await persistStore();
+  return sendJson(response, 200, { deleted: device.id, sample: true });
+}
+
+async function deleteRuleRequest(response, id) {
+  const index = rules.findIndex((rule) => rule.id === id);
+  if (index < 0) return sendError(response, 404, "rule_not_found", "rule was not found");
+  const [rule] = rules.splice(index, 1);
+  recordActivity("rule.deleted", "Rule deleted", `${rule.name} was removed.`);
+  await persistStore();
+  return sendJson(response, 200, { deleted: rule.id, sample: true });
+}
+
+async function simulateReadings(response) {
+  for (const device of devices) {
+    if (device.status === "offline") continue;
+    const variation = device.metric === "temperature" ? 0.8
+      : device.metric === "humidity" ? 3
+        : device.metric === "flow" ? 1.2 : 0.12;
+    const nextReading = device.reading + (Math.random() - 0.5) * variation;
+    device.reading = Number(nextReading.toFixed(device.metric === "pressure" ? 2 : 1));
+    device.lastSeen = "Just now";
+  }
+  recordActivity("simulation.tick", "Readings refreshed", `${devices.filter((device) => device.status !== "offline").length} simulated devices reported new readings.`);
+  evaluateRules();
+  await persistStore();
+  return sendJson(response, 200, { items: devices, sample: true });
 }
 
 function resolveFrontendFile(urlPath) {
@@ -291,14 +465,21 @@ function sendTelemetry(response, url) {
   const metric = metricValue === null ? "temperature" : metricValue;
   const range = rangeValue === null ? "6H" : rangeValue;
   if (!Object.hasOwn(telemetry, metric)) {
-    return sendError(response, 400, "invalid_metric", "metric must be temperature, humidity, or pressure");
+    return sendError(response, 400, "invalid_metric", "metric must be temperature, humidity, flow, or pressure");
   }
   const metricData = telemetry[metric];
   if (!Object.hasOwn(metricData.ranges, range)) {
     return sendError(response, 400, "invalid_range", "range must be 1H, 6H, or 24H");
   }
-  const values = metricData.ranges[range];
-  return sendJson(response, 200, { metric, range, unit: metricData.unit, values, sample: true });
+  const historical = metricData.ranges[range];
+  const latest = devices.filter((device) => device.metric === metric && device.status !== "offline").at(-1);
+  const precision = metric === "pressure" ? 2 : 1;
+  const maxDelta = Math.max(...historical.map((value) => Math.abs(value - historical.at(-1))), 0.001);
+  const amplitude = { temperature: 1.5, humidity: 8, flow: 2, pressure: 0.18 }[metric];
+  const values = latest
+    ? historical.map((value) => Number((latest.reading + ((value - historical.at(-1)) / maxDelta) * amplitude).toFixed(precision)))
+    : historical;
+  return sendJson(response, 200, { metric, range, unit: metricData.unit, values, currentReading: latest?.reading ?? null, sample: true });
 }
 
 async function serveFrontend(response, pathname) {
@@ -350,7 +531,28 @@ const server = http.createServer(async (request, response) => {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
     return createDeviceRequest(request, response);
   }
-  if (url.pathname === "/api/devices" && !["GET", "POST"].includes(request.method)) {
+  if (url.pathname === "/api/simulation/tick") {
+    if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendError(response, 405, "method_not_allowed", "use POST to generate simulated readings"); }
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    return simulateReadings(response);
+  }
+  if (url.pathname === "/api/notifications/read") {
+    if (request.method !== "POST") { response.setHeader("Allow", "POST"); return sendError(response, 405, "method_not_allowed", "use POST to mark notifications as read"); }
+    for (const event of activity) event.read = true;
+    await persistStore();
+    return sendJson(response, 200, { updated: activity.length, sample: true });
+  }
+  const deviceMatch = url.pathname.match(/^\/api\/devices\/([^/]+)$/);
+  if (deviceMatch) {
+    let id;
+    try { id = decodeURIComponent(deviceMatch[1]); } catch { return sendError(response, 400, "invalid_url", "device id is not valid URL encoding"); }
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    if (request.method === "PATCH") return updateDeviceRequest(request, response, id);
+    if (request.method === "DELETE") return deleteDeviceRequest(response, id);
+    response.setHeader("Allow", "PATCH, DELETE");
+    return sendError(response, 405, "method_not_allowed", "use PATCH or DELETE on a device");
+  }
+  if (url.pathname === "/api/devices" && request.method !== "GET") {
     response.setHeader("Allow", "GET, POST");
     return sendError(response, 405, "method_not_allowed", "use GET or POST on this endpoint");
   }
@@ -358,16 +560,8 @@ const server = http.createServer(async (request, response) => {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
     return createRuleRequest(request, response);
   }
-  if (url.pathname === "/api/rules" && !["GET", "POST"].includes(request.method)) {
-    response.setHeader("Allow", "GET, POST");
-    return sendError(response, 405, "method_not_allowed", "use GET or POST on this endpoint");
-  }
   const ruleStatusMatch = url.pathname.match(/^\/api\/rules\/([^/]+)$/);
   if (ruleStatusMatch) {
-    if (request.method !== "PATCH") {
-      response.setHeader("Allow", "PATCH");
-      return sendError(response, 405, "method_not_allowed", "use PATCH to update a rule status");
-    }
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
     let ruleId;
     try {
@@ -375,7 +569,41 @@ const server = http.createServer(async (request, response) => {
     } catch {
       return sendError(response, 400, "invalid_url", "rule id is not valid URL encoding");
     }
-    return updateRuleStatusRequest(request, response, ruleId);
+    if (request.method === "PATCH") return updateRuleRequest(request, response, ruleId);
+    if (request.method === "DELETE") return deleteRuleRequest(response, ruleId);
+    response.setHeader("Allow", "PATCH, DELETE");
+    return sendError(response, 405, "method_not_allowed", "use PATCH or DELETE on a rule");
+  }
+  if (url.pathname === "/api/rules" && request.method !== "GET") {
+    response.setHeader("Allow", "GET, POST");
+    return sendError(response, 405, "method_not_allowed", "use GET or POST on this endpoint");
+  }
+  if (url.pathname === "/api/activity" || url.pathname === "/api/notifications") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    if (request.method !== "GET") { response.setHeader("Allow", "GET"); return sendError(response, 405, "method_not_allowed", "use GET on this endpoint"); }
+    const events = url.pathname === "/api/notifications" ? activity.filter((event) => event.type === "rule.triggered") : activity;
+    return sendJson(response, 200, { items: events, sample: true });
+  }
+  if (url.pathname === "/api/settings") {
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    if (request.method === "GET") return sendJson(response, 200, { ...settings, sample: true });
+    if (request.method !== "PATCH") { response.setHeader("Allow", "GET, PATCH"); return sendError(response, 405, "method_not_allowed", "use GET or PATCH on workspace settings"); }
+    const input = await readJsonBody(request, response);
+    if (input === undefined) return;
+    const allowed = new Set(["workspaceName", "refreshIntervalSeconds"]);
+    const invalid = !input || typeof input !== "object" || Array.isArray(input)
+      ? [{ field: "body", message: "must be a JSON object" }]
+      : Object.keys(input).filter((key) => !allowed.has(key)).map((field) => ({ field, message: "is not supported" }));
+    if (input && typeof input === "object" && !Array.isArray(input)) {
+      if (input.workspaceName !== undefined && (typeof input.workspaceName !== "string" || !input.workspaceName.trim() || input.workspaceName.trim().length > 50)) invalid.push({ field: "workspaceName", message: "must contain 1 to 50 characters" });
+      if (input.refreshIntervalSeconds !== undefined && (![0, 15, 30, 60].includes(input.refreshIntervalSeconds))) invalid.push({ field: "refreshIntervalSeconds", message: "must be 0, 15, 30, or 60 seconds" });
+    }
+    if (invalid.length) return sendJson(response, 422, { error: { code: "invalid_settings", message: "settings failed validation", fields: invalid }, sample: true });
+    if (input.workspaceName !== undefined) settings.workspaceName = input.workspaceName.trim();
+    if (input.refreshIntervalSeconds !== undefined) settings.refreshIntervalSeconds = input.refreshIntervalSeconds;
+    recordActivity("settings.updated", "Workspace settings updated", "Workspace preferences were saved.");
+    await persistStore();
+    return sendJson(response, 200, { ...settings, sample: true });
   }
   if (request.method !== "GET") {
     response.setHeader("Allow", "GET");
@@ -384,7 +612,7 @@ const server = http.createServer(async (request, response) => {
 
   if (url.pathname === "/api/health") {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
-    return sendJson(response, 200, { status: "ok", mode: "sample-data", sample: true });
+    return sendJson(response, 200, { status: "ok", mode: "local-simulation", sample: true });
   }
   if (url.pathname === "/api/summary") {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
@@ -396,7 +624,7 @@ const server = http.createServer(async (request, response) => {
   }
   if (url.pathname === "/api/rules") {
     if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
-    return sendJson(response, 200, { items: rules, sample: true });
+    return sendJson(response, 200, { items: rules.map(presentRule), sample: true });
   }
   if (url.pathname === "/api/telemetry") return sendTelemetry(response, url);
   if (url.pathname.startsWith("/api/")) return sendError(response, 404, "route_not_found", "API route not found");
@@ -404,13 +632,16 @@ const server = http.createServer(async (request, response) => {
   return serveFrontend(response, url.pathname);
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`NexusFlow preview server running at http://127.0.0.1:${PORT}`);
-  console.log("Preview endpoints: /api/health, /api/summary, /api/devices, /api/telemetry, /api/rules");
-  console.log("Demo mutations: POST /api/devices, POST /api/rules/validate, POST /api/rules, PATCH /api/rules/:id");
+initializeStore().then(() => server.listen(PORT, "127.0.0.1", () => {
+  console.log(`NexusFlow running at http://127.0.0.1:${PORT}`);
+  console.log("API: /api/health, /api/summary, /api/devices, /api/telemetry, /api/rules, /api/activity");
+  console.log(`Workspace data is saved locally at ${STORE_FILE}`);
+})).catch((error) => {
+  console.error("NexusFlow could not initialize its local data store:", error.message);
+  process.exitCode = 1;
 });
 
 server.on("error", (error) => {
-  console.error("NexusFlow preview server failed:", error.message);
+  console.error("NexusFlow server failed:", error.message);
   process.exitCode = 1;
 });

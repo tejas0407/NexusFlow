@@ -1,82 +1,43 @@
-# Preview API Contract
+# Local API
 
-This contract documents the local preview API. All returned records are illustrative sample data; the API has no persistence, authentication, or rule execution.
+The local Node.js server serves the dashboard and its API. Workspace data is saved in `backend/data/store.json`, which is ignored by Git. Seed devices and generated readings are simulated; no physical devices, authentication, cloud storage, or remote deployment are configured.
 
-## Rule model
+## Summary and data
 
-A rule validation request uses this JSON shape:
+- `GET /api/health` reports local server health.
+- `GET /api/summary` returns online/total device counts, today's event and rule-alert counts, and the configured refresh interval.
+- `GET /api/devices` returns all devices.
+- `GET /api/rules` returns all rules with their current status and last-trigger time.
+- `GET /api/activity` returns recent workspace events.
+- `GET /api/notifications` returns rule-triggered alerts and read state.
+- `GET /api/settings` returns workspace preferences.
 
-```json
-{
-  "name": "Cold room temperature warning",
-  "metric": "temperature",
-  "operator": ">",
-  "threshold": 8,
-  "unit": "°C",
-  "severity": "warning",
-  "status": "active",
-  "location": "Storage A"
-}
-```
+## Devices
 
-| Field | Requirement |
-|---|---|
-| `name` | Required string, trimmed, 1–80 characters. |
-| `metric` | Required: `temperature`, `humidity`, `flow`, or `pressure`. |
-| `operator` | Required: `>`, `>=`, `<`, or `<=`. |
-| `threshold` | Required finite JSON number. |
-| `unit` | Required and must match its metric: `°C`, `%`, `L/min`, or `kPa`. |
-| `severity` | Required: `info`, `warning`, or `critical`. |
-| `status` | Optional: `active` or `paused`; defaults to `active`. |
-| `location` | Optional string, trimmed, 1–80 characters if supplied. |
+`POST /api/devices` creates a device from `{ "name", "metric", "reading" }`. Metrics are `temperature`, `humidity`, `flow`, and `pressure`; the server assigns its unit, ID, online status, and last-seen value.
 
-Unknown fields are rejected. Numeric ranges and rule actions remain unspecified until requirements are confirmed. The rule list adds server-side `id` and `lastTriggered` fields to its sample records; these are not accepted in validation input.
+`PATCH /api/devices/{id}` accepts one or more of `name`, `metric`, `reading`, and `status`. Status can be `online`, `warning`, or `offline`. Changing a device can trigger active rules. `DELETE /api/devices/{id}` removes the device and reevaluates rules.
 
-## Device endpoints
+## Telemetry and simulation
 
-### `GET /api/devices`
+`GET /api/telemetry?metric=temperature&range=6H` supports all four device metrics and ranges `1H`, `6H`, and `24H`. It returns a sample history shifted to the selected metric's latest saved device reading, as well as `currentReading`.
 
-Returns the current sample and simulated devices as `{ "items": [...], "sample": true }`.
+`POST /api/simulation/tick` generates and saves a new reading for each non-offline simulated device. It evaluates active rules and records resulting activity and alerts.
 
-### `POST /api/devices`
+## Rules and alerts
 
-Creates an in-memory simulated device from `{ "name", "metric", "reading" }`. `metric` must be `temperature`, `humidity`, `flow`, or `pressure`; the server assigns the unit, identifier, online status, and last-seen time. It returns HTTP 201. The device disappears when the preview server restarts.
+Rule fields are `name` (1–80 characters), `metric`, `operator` (`>`, `>=`, `<`, `<=`), finite numeric `threshold`, matching `unit`, `severity` (`info`, `warning`, `critical`), optional `status` (`active`, `paused`), and optional `location` (1–80 characters).
 
-## Rule endpoints
+- `POST /api/rules/validate` validates a rule without saving it.
+- `POST /api/rules` validates and saves a rule, then evaluates current readings.
+- `PATCH /api/rules/{id}` accepts any subset of the rule model fields, including `{ "status": "active" }` or `{ "status": "paused" }`. Updated rules are validated and reevaluated against readings.
+- `DELETE /api/rules/{id}` removes a rule.
+- `POST /api/notifications/read` marks all alerts as read.
 
-### `GET /api/rules`
+A rule produces an alert when a matching device first crosses into its condition. It will alert again if the reading returns outside the condition and later crosses into it again. Paused rules are not evaluated.
 
-Returns the illustrative rule list as `{ "items": [...], "sample": true }`.
+## Settings and errors
 
-### `POST /api/rules/validate`
+`PATCH /api/settings` accepts `workspaceName` (1–50 characters) and/or `refreshIntervalSeconds` (`0`, `15`, `30`, or `60`). A zero interval disables dashboard auto-refresh.
 
-Accepts `Content-Type: application/json` and validates one proposed rule. The body limit is 8 KB. This endpoint does not create, save, or execute a rule.
-
-A valid request returns HTTP 200:
-
-```json
-{
-  "valid": true,
-  "rule": {
-    "name": "Cold room temperature warning",
-    "metric": "temperature",
-    "operator": ">",
-    "threshold": 8,
-    "unit": "°C",
-    "severity": "warning",
-    "status": "active",
-    "location": "Storage A"
-  },
-  "sample": true
-}
-```
-
-Invalid rule fields return HTTP 422 with `error.code` set to `invalid_rule` and a `fields` array of `{ "field", "message" }` entries. Unsupported media types, malformed JSON, empty bodies, and oversized bodies return 415, 400, 400, and 413 respectively, using the common error envelope documented in the README.
-
-### `POST /api/rules`
-
-Accepts the same rule model and validation as the validation endpoint, then adds the rule to the current in-memory preview list. Returns HTTP 201. The rule is not persisted and is not evaluated against telemetry.
-
-### `PATCH /api/rules/{id}`
-
-Accepts `{ "status": "active" }` or `{ "status": "paused" }` and updates the sample rule for the rest of the current server session. It does not enable a rule engine or trigger notifications.
+JSON writes require `Content-Type: application/json` and are limited to 8 KB. Validation errors return HTTP 422 with an `error.fields` array. Other errors use `{ "error": { "code": "...", "message": "..." }, "sample": true }`.

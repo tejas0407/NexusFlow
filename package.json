@@ -1,0 +1,13 @@
+{
+  "name": "nexusflow-local",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local IoT dashboard with simulated telemetry and a rule engine",
+  "scripts": {
+    "start": "node backend/server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

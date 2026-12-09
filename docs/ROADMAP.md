@@ -86,3 +86,10 @@ Add dated entries as work proceeds. Record completed outcomes, decisions, blocke
 - Added rule creation through the validation API, rule pause/resume controls, recent sample notifications, and a dashboard refresh action.
 - All mutations reset when the preview server restarts; no hardware feed, durable database, or automated rule evaluation is connected.
 - Next: complete the integration review and prepare the final project demo and report.
+
+### 9 December 2026 — Working local application
+
+- Added a local JSON store so devices, rules, workspace preferences, notifications, and activity survive server restarts.
+- Added device edit and delete, rule deletion, an explicit status filter, generated telemetry for all four metrics, and an active rule evaluator that records alerts.
+- Connected workspace naming and automatic refresh settings, and removed the remaining fixed summary figures and sample-only navigation controls.
+- Physical device ingestion and remote hosting remain integration work; the local application runs end to end with simulated readings.

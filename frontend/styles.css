@@ -91,5 +91,25 @@ a { color: inherit; text-decoration: none; }
 .activity-mark { width: 24px; height: 24px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 7px; font-size: 11px; font-weight: 700; }
 .activity-mark.active { color: #218b70; background: #eaf7f3; }
 .activity-mark.paused { color: #8795a0; background: #f1f4f5; }
+.device-actions { white-space: nowrap; }
+.row-action { min-height: 26px; padding: 0 7px; border: 1px solid #e5ecef; border-radius: 5px; color: #587080; background: #fff; font-size: 9px; font-weight: 600; }
+.row-action:hover { border-color: #b7dcd2; color: #16856f; background: #f4fbf8; }
+.row-action.danger:hover { border-color: #f0c5c0; color: #b84e48; background: #fff7f6; }
+.device-actions .row-action + .row-action { margin-left: 4px; }
+.managed-rule { flex-wrap: wrap; }
+.managed-rule .rule-toggle { margin-left: auto; }
+.rule-form-buttons { display: flex; align-items: center; gap: 8px; }
+.rule-delete { min-width: 52px; }
+.simulate-button { flex: 0 0 auto; white-space: nowrap; }
+.notification-item.is-read { opacity: .68; }
+.chart-footnote strong { color: #5c7382; font-weight: 700; }
+#mark-notifications-read:disabled { opacity: .5; cursor: not-allowed; }
+.workspace-picker { width: 100%; color: inherit; background: #fff; font: inherit; text-align: left; cursor: pointer; }
+.workspace-picker:hover { border-color: #c9e5dc; background: #f9fcfb; }
+.profile-menu { padding: 4px 2px; border: 0; background: transparent; cursor: pointer; }
+.rule-symbol.rule-info { color: #6586a3; background: #eef5fb; }
+.activity-mark.critical { color: #bd5752; background: #fff0ee; }
+.device-table { min-width: 590px; }
+@media (max-width: 980px) { .panel-heading:not(.compact-heading) { flex-direction: column; }.chart-controls { flex-wrap: wrap; justify-content: flex-start; }.simulate-button { min-height: 30px; } }
 [hidden] { display: none !important; }
 @media (max-width: 560px) { .app-dialog { padding: 17px; }.dialog-form-row, .dialog-form-row + .dialog-form-row { grid-template-columns: 1fr 1fr; }.dialog-actions { align-items: flex-start; flex-direction: column; }.managed-rule { align-items: flex-start; }.rule-toggle { align-self: center; } }
