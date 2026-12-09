@@ -28,22 +28,22 @@
 
         <div class="nav-label">WORKSPACE</div>
         <nav class="nav-list">
-          <a class="nav-item is-active" href="#overview" aria-current="page"><span class="nav-icon">▦</span> Overview</a>
-          <a class="nav-item" href="#devices"><span class="nav-icon">◉</span> Devices <span class="nav-count" id="device-nav-count">16</span></a>
-          <a class="nav-item" href="#telemetry"><span class="nav-icon">⌁</span> Telemetry</a>
-          <a class="nav-item" href="#rules"><span class="nav-icon">⚑</span> Rule engine <span class="nav-dot"></span></a>
+          <a class="nav-item is-active" href="#overview" data-section="overview" aria-current="page"><span class="nav-icon">▦</span> Overview</a>
+          <a class="nav-item" href="#devices" data-section="devices"><span class="nav-icon">◉</span> Devices <span class="nav-count" id="device-nav-count">3</span></a>
+          <a class="nav-item" href="#telemetry" data-section="telemetry"><span class="nav-icon">⌁</span> Telemetry</a>
+          <a class="nav-item" href="#rules" data-section="rules"><span class="nav-icon">⚑</span> Rule engine <span class="nav-dot"></span></a>
         </nav>
 
         <div class="nav-label nav-label-spaced">MANAGE</div>
         <nav class="nav-list">
-          <a class="nav-item" href="#rules"><span class="nav-icon">◷</span> Activity</a>
-          <a class="nav-item" id="settings-link" href="#settings"><span class="nav-icon">⚙</span> Settings</a>
+          <a class="nav-item" href="#activity" data-section="activity"><span class="nav-icon">◷</span> Activity</a>
+          <a class="nav-item" id="settings-link" data-section="settings" href="#settings"><span class="nav-icon">⚙</span> Settings</a>
         </nav>
 
         <div class="sidebar-bottom">
           <div class="plan-card">
             <div class="plan-icon">✦</div>
-            <div><strong>Starter workspace</strong><small id="plan-device-count">16 of 25 devices</small></div>
+            <div><strong>Starter workspace</strong><small id="plan-device-count">3 online · 4 total</small></div>
             <div class="plan-meter"><span></span></div>
           </div>
           <div class="profile-row">
@@ -115,7 +115,7 @@
 
           <div class="lower-grid">
             <section class="panel devices-panel" id="devices">
-              <div class="panel-heading compact-heading"><div><h2>Devices</h2><p class="panel-subtitle">A snapshot of your connected equipment</p></div><a class="text-link" id="view-all-devices" href="#devices">View all <span>→</span></a></div>
+              <div class="panel-heading compact-heading"><div><h2>Devices</h2><p class="panel-subtitle">A snapshot of your connected equipment</p></div><button class="text-link-button" id="view-all-devices" type="button">View all <span>→</span></button></div>
               <div class="device-toolbar"><div class="device-search"><span>⌕</span><label class="sr-only" for="device-search">Search devices</label><input id="device-search" type="search" placeholder="Search devices" autocomplete="off" /></div><button class="filter-button" id="device-filter" type="button" aria-label="Filter devices by status: All status. Click to change filter."><span id="device-filter-label">All status</span><span aria-hidden="true">⌄</span></button></div>
               <div class="device-table-wrap"><table class="device-table"><thead><tr><th>DEVICE</th><th>LAST READING</th><th>STATUS</th><th>LAST SEEN</th></tr></thead><tbody id="device-rows"></tbody></table><div class="empty-state" id="empty-state" hidden>No devices match your search.</div></div>
               <div class="table-footer"><span>Showing <strong id="device-count">4</strong> of <span id="device-total">4</span> devices <small id="device-page-status">Page 1 of 1</small></span><div><button class="pagination-button" id="previous-devices" type="button" disabled aria-label="Previous devices">‹</button><button class="pagination-button" id="next-devices" type="button" disabled aria-label="Next devices">›</button></div></div>
@@ -128,6 +128,10 @@
             </section>
           </div>
 
+          <section class="panel activity-panel" id="activity">
+            <div class="panel-heading compact-heading"><div><h2>Recent activity</h2><p class="panel-subtitle">Sample rule events and status changes</p></div></div>
+            <div class="activity-list" id="activity-list"></div>
+          </section>
           <footer class="page-footer"><span>NexusFlow <span class="footer-separator">·</span> IoT operations preview</span><span>Prototype interface <span class="footer-separator">·</span> Sample data only</span></footer>
         </div>
       </main>

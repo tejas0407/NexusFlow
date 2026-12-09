@@ -81,4 +81,15 @@ a { color: inherit; text-decoration: none; }
 .table-footer small { margin-left: 8px; color: #a5afb7; font-size: 8px; }
 .rule-info { color: #6586a3; background: #eef5fb; }
 #notification-dot[hidden] { display: none; }
+.activity-panel { margin-top: 16px; scroll-margin-top: 18px; }
+.activity-list { display: grid; margin-top: 12px; }
+.activity-item { display: flex; align-items: center; gap: 11px; min-height: 52px; border-bottom: 1px solid #f0f3f4; }
+.activity-item:last-child { border-bottom: 0; }
+.activity-item > div { display: grid; gap: 4px; min-width: 0; flex: 1; }
+.activity-item strong { overflow: hidden; color: #566977; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.activity-item > div span, .activity-item > small { color: #98a5ae; font-size: 9px; }
+.activity-mark { width: 24px; height: 24px; display: grid; place-items: center; flex: 0 0 auto; border-radius: 7px; font-size: 11px; font-weight: 700; }
+.activity-mark.active { color: #218b70; background: #eaf7f3; }
+.activity-mark.paused { color: #8795a0; background: #f1f4f5; }
+[hidden] { display: none !important; }
 @media (max-width: 560px) { .app-dialog { padding: 17px; }.dialog-form-row, .dialog-form-row + .dialog-form-row { grid-template-columns: 1fr 1fr; }.dialog-actions { align-items: flex-start; flex-direction: column; }.managed-rule { align-items: flex-start; }.rule-toggle { align-self: center; } }

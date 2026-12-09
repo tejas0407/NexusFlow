@@ -26,6 +26,7 @@ let deviceTotal = fallbackSummary.devicesTotal;
 let selectedDeviceStatus = "all";
 let devicePage = 0;
 const devicePageSize = 4;
+let showAllDevices = false;
 
 const chartSets = {
   temperature: {
@@ -63,9 +64,10 @@ function renderDevices(query = "") {
     const matchesQuery = `${device.name} ${device.id} ${device.status}`.toLowerCase().includes(query.toLowerCase());
     return matchesQuery && (selectedDeviceStatus === "all" || device.status.toLowerCase() === selectedDeviceStatus);
   });
-  const pageCount = Math.max(1, Math.ceil(matching.length / devicePageSize));
+  const pageSize = showAllDevices ? Math.max(1, matching.length) : devicePageSize;
+  const pageCount = Math.max(1, Math.ceil(matching.length / pageSize));
   devicePage = Math.min(devicePage, pageCount - 1);
-  const visible = matching.slice(devicePage * devicePageSize, (devicePage + 1) * devicePageSize);
+  const visible = matching.slice(devicePage * pageSize, (devicePage + 1) * pageSize);
   rows.innerHTML = visible.map((device, index) => {
     const statusClass = device.status.toLowerCase();
     return `<tr>
@@ -82,6 +84,8 @@ function renderDevices(query = "") {
   document.querySelector("#device-page-status").textContent = `Page ${devicePage + 1} of ${pageCount}`;
   document.querySelector("#previous-devices").disabled = devicePage === 0;
   document.querySelector("#next-devices").disabled = devicePage >= pageCount - 1;
+  document.querySelector("#previous-devices").parentElement.hidden = showAllDevices;
+  document.querySelector("#view-all-devices").innerHTML = showAllDevices ? "Show less <span>↑</span>" : "View all <span>→</span>";
 }
 
 function escapeHtml(value) {
@@ -113,6 +117,7 @@ function renderRules() {
   document.querySelector("#active-rule-count").textContent = rules.filter((rule) => rule.status === "active").length;
   document.querySelector("#notification-dot").hidden = !rules.some((rule) => rule.status === "active" && rule.lastTriggered !== "Never");
   renderNotifications();
+  renderActivity();
   managed.querySelectorAll(".rule-toggle").forEach((button) => button.addEventListener("click", async () => {
     const status = button.dataset.status === "active" ? "paused" : "active";
     try {
@@ -123,6 +128,27 @@ function renderRules() {
       showToast(error.message || "Could not update the rule.");
     }
   }));
+}
+
+function renderActivity() {
+  const list = document.querySelector("#activity-list");
+  list.innerHTML = [...rules].reverse().map((rule) => {
+    const state = rule.status === "active" ? "active" : "paused";
+    return `<article class="activity-item"><span class="activity-mark ${state}">${state === "active" ? "✓" : "Ⅱ"}</span><div><strong>${escapeHtml(rule.name)}</strong><span>${escapeHtml(formatRuleCondition(rule))} · ${escapeHtml(state)}</span></div><small>${escapeHtml(rule.lastTriggered || "No recent event")}</small></article>`;
+  }).join("") || '<p class="dialog-empty">No activity yet.</p>';
+}
+
+function setActiveNavigation(section) {
+  document.querySelectorAll(".nav-item[data-section]").forEach((link) => {
+    const active = link.dataset.section === section;
+    link.classList.toggle("is-active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  const current = document.querySelector(`.nav-item[data-section="${section}"]`);
+  const label = current?.cloneNode(true);
+  label?.querySelectorAll(".nav-count, .nav-dot").forEach((badge) => badge.remove());
+  document.querySelector(".breadcrumbs strong").textContent = label?.textContent.trim().replace(/\s+/g, " ") || "Overview";
 }
 
 function renderNotifications() {
@@ -143,8 +169,8 @@ function renderSummary(summary) {
   document.querySelector("#summary-online-foot").textContent = `${summary.devicesOnline} connected · ${summary.devicesTotal - summary.devicesOnline} offline`;
   deviceTotal = summary.devicesTotal;
   document.querySelector("#device-total").textContent = deviceTotal;
-  document.querySelector("#device-nav-count").textContent = deviceTotal;
-  document.querySelector("#plan-device-count").textContent = `${deviceTotal} of 25 devices`;
+  document.querySelector("#device-nav-count").textContent = summary.devicesOnline;
+  document.querySelector("#plan-device-count").textContent = `${summary.devicesOnline} online · ${deviceTotal} total`;
   document.querySelector("#summary-events").textContent = summary.eventsToday;
   document.querySelector("#summary-rules").textContent = summary.rulesTriggered;
   document.querySelector("#summary-response").textContent = summary.responseTimeMs;
@@ -385,12 +411,15 @@ document.querySelector("#next-devices").addEventListener("click", () => {
   renderDevices(document.querySelector("#device-search").value.trim());
 });
 document.querySelector("#view-all-devices").addEventListener("click", (event) => {
-  event.preventDefault();
-  document.querySelector("#device-search").value = "";
-  selectedDeviceStatus = "all";
-  document.querySelector("#device-filter-label").textContent = "All status";
+  showAllDevices = !showAllDevices;
+  if (showAllDevices) {
+    document.querySelector("#device-search").value = "";
+    selectedDeviceStatus = "all";
+    document.querySelector("#device-filter-label").textContent = "All status";
+  }
   devicePage = 0;
   renderDevices();
+  document.querySelector("#devices").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 document.querySelector("#view-all-rules").addEventListener("click", (event) => {
   event.preventDefault();
@@ -399,6 +428,11 @@ document.querySelector("#view-all-rules").addEventListener("click", (event) => {
 document.querySelector("#notification-button").addEventListener("click", () => showDialog("#notifications-dialog"));
 document.querySelector("#settings-link").addEventListener("click", (event) => {
   event.preventDefault();
+  document.querySelectorAll(".nav-item[data-section]").forEach((link) => {
+    link.classList.remove("is-active");
+    link.removeAttribute("aria-current");
+  });
+  event.currentTarget.classList.add("is-active");
   showDialog("#settings-dialog");
 });
 document.querySelector("#refresh-dashboard").addEventListener("click", async () => {
@@ -408,7 +442,11 @@ document.querySelector("#refresh-dashboard").addEventListener("click", async () 
 });
 document.querySelectorAll("[data-dialog-close]").forEach((button) => button.addEventListener("click", () => {
   document.querySelector(`#${button.dataset.dialogClose}`).close();
+  if (button.dataset.dialogClose === "settings-dialog") setActiveNavigation(location.hash.slice(1) || "overview");
 }));
+document.querySelector("#settings-dialog").addEventListener("close", () => setActiveNavigation(location.hash.slice(1) || "overview"));
+document.querySelectorAll(".nav-item[data-section]").forEach((link) => link.addEventListener("click", () => setActiveNavigation(link.dataset.section)));
+window.addEventListener("hashchange", () => setActiveNavigation(location.hash.slice(1) || "overview"));
 document.querySelector(".notice-close").addEventListener("click", () => document.querySelector(".demo-notice").remove());
 
 renderDevices();
