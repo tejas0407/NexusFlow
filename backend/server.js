@@ -6,6 +6,17 @@ const path = require("node:path");
 
 const FRONTEND_DIR = path.resolve(__dirname, "..", "frontend");
 const PORT = Number(process.env.PORT) || 4173;
+const MAX_RULE_BODY_BYTES = 8 * 1024;
+
+const ruleMetricUnits = Object.freeze({
+  temperature: "°C",
+  humidity: "%",
+  flow: "L/min",
+  pressure: "kPa",
+});
+const ruleOperators = new Set([">", ">=", "<", "<="]);
+const ruleSeverities = new Set(["info", "warning", "critical"]);
+const ruleStatuses = new Set(["active", "paused"]);
 
 // Preview fixtures keep the first backend slice usable before a device feed or
 // persistent store has been selected with the project mentor.
@@ -74,6 +85,96 @@ function sendError(response, statusCode, code, message) {
     error: { code, message },
     sample: true,
   });
+}
+
+function validateRule(input) {
+  const errors = [];
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return { errors: [{ field: "body", message: "must be a JSON object" }] };
+  }
+
+  const allowedFields = new Set(["name", "metric", "operator", "threshold", "unit", "severity", "status", "location"]);
+  for (const field of Object.keys(input)) {
+    if (!allowedFields.has(field)) errors.push({ field, message: "is not supported" });
+  }
+
+  const name = typeof input.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 80) errors.push({ field: "name", message: "must contain 1 to 80 characters" });
+
+  if (typeof input.metric !== "string" || !Object.hasOwn(ruleMetricUnits, input.metric)) {
+    errors.push({ field: "metric", message: "must be temperature, humidity, flow, or pressure" });
+  }
+  if (typeof input.operator !== "string" || !ruleOperators.has(input.operator)) {
+    errors.push({ field: "operator", message: "must be >, >=, <, or <=" });
+  }
+  if (typeof input.threshold !== "number" || !Number.isFinite(input.threshold)) {
+    errors.push({ field: "threshold", message: "must be a finite number" });
+  }
+  if (typeof input.metric === "string" && Object.hasOwn(ruleMetricUnits, input.metric)
+    && input.unit !== ruleMetricUnits[input.metric]) {
+    errors.push({ field: "unit", message: `must be ${ruleMetricUnits[input.metric]} for ${input.metric}` });
+  }
+  if (typeof input.severity !== "string" || !ruleSeverities.has(input.severity)) {
+    errors.push({ field: "severity", message: "must be info, warning, or critical" });
+  }
+  if (input.status !== undefined && (typeof input.status !== "string" || !ruleStatuses.has(input.status))) {
+    errors.push({ field: "status", message: "must be active or paused" });
+  }
+  if (input.location !== undefined && (typeof input.location !== "string" || !input.location.trim() || input.location.trim().length > 80)) {
+    errors.push({ field: "location", message: "must contain 1 to 80 characters when provided" });
+  }
+
+  if (errors.length) return { errors };
+  return {
+    rule: {
+      name,
+      metric: input.metric,
+      operator: input.operator,
+      threshold: input.threshold,
+      unit: input.unit,
+      severity: input.severity,
+      status: input.status || "active",
+      ...(input.location === undefined ? {} : { location: input.location.trim() }),
+    },
+    errors: [],
+  };
+}
+
+async function validateRuleRequest(request, response) {
+  const mediaType = (request.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  if (mediaType !== "application/json") {
+    return sendError(response, 415, "unsupported_media_type", "Content-Type must be application/json");
+  }
+
+  const chunks = [];
+  let byteLength = 0;
+  let tooLarge = false;
+  for await (const chunk of request) {
+    byteLength += chunk.length;
+    if (byteLength > MAX_RULE_BODY_BYTES) {
+      tooLarge = true;
+    } else {
+      chunks.push(chunk);
+    }
+  }
+  if (tooLarge) return sendError(response, 413, "payload_too_large", "rule validation body must be 8 KB or smaller");
+  if (byteLength === 0) return sendError(response, 400, "empty_body", "request body must contain a JSON rule");
+
+  let input;
+  try {
+    input = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  } catch {
+    return sendError(response, 400, "malformed_json", "request body must be valid JSON");
+  }
+
+  const result = validateRule(input);
+  if (result.errors.length) {
+    return sendJson(response, 422, {
+      error: { code: "invalid_rule", message: "rule failed validation", fields: result.errors },
+      sample: true,
+    });
+  }
+  return sendJson(response, 200, { valid: true, rule: result.rule, sample: true });
 }
 
 function resolveFrontendFile(urlPath) {
@@ -148,16 +249,24 @@ async function serveFrontend(response, pathname) {
 }
 
 const server = http.createServer(async (request, response) => {
-  if (request.method !== "GET") {
-    response.setHeader("Allow", "GET");
-    return sendError(response, 405, "method_not_allowed", "only GET requests are available in this preview API");
-  }
-
   let url;
   try {
     url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
   } catch {
     return sendError(response, 400, "invalid_url", "invalid request URL");
+  }
+
+  if (url.pathname === "/api/rules/validate") {
+    if (request.method !== "POST") {
+      response.setHeader("Allow", "POST");
+      return sendError(response, 405, "method_not_allowed", "use POST to validate a rule");
+    }
+    if (url.search) return sendError(response, 400, "invalid_query", "this endpoint does not accept query parameters");
+    return validateRuleRequest(request, response);
+  }
+  if (request.method !== "GET") {
+    response.setHeader("Allow", "GET");
+    return sendError(response, 405, "method_not_allowed", "only GET requests are available on this endpoint");
   }
 
   if (url.pathname === "/api/health") {
@@ -184,7 +293,7 @@ const server = http.createServer(async (request, response) => {
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`NexusFlow preview server running at http://127.0.0.1:${PORT}`);
-  console.log("Preview endpoints: /api/health, /api/summary, /api/devices, /api/telemetry, /api/rules");
+  console.log("Preview endpoints: /api/health, /api/summary, /api/devices, /api/telemetry, /api/rules, POST /api/rules/validate");
 });
 
 server.on("error", (error) => {

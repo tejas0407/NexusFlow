@@ -73,3 +73,9 @@ Add dated entries as work proceeds. Record completed outcomes, decisions, blocke
 - Connected metric and time-range controls to the telemetry API and validated response metric, range, unit, and numeric readings before drawing the chart.
 - Kept chart fixtures as a visible fallback when the API is unavailable and ignored stale responses after a control change.
 - Next: define the rule model and add rule listing plus validation behavior.
+
+### 9 December 2026 — Rule model and validation API
+
+- Documented a rule shape and added validation-only `POST /api/rules/validate`, including field-level errors, metric/unit checks, allowed operators, and request size/content-type handling.
+- Kept `GET /api/rules` as a sample listing; validation does not create or persist rules.
+- Next: connect rule activity and agreed controls to the frontend.

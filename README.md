@@ -21,6 +21,7 @@ The assignment letter contains both the one-month project completion field and t
 
 - [Project brief](docs/PROJECT_BRIEF.md)
 - [Architecture flow](docs/ARCHITECTURE.md)
+- [Preview API contract](docs/API.md)
 - [Starter roadmap](docs/ROADMAP.md)
 - [Ten-section execution plan](docs/10_DAY_EXECUTION_PLAN.md)
 - [Frontend dashboard](frontend/index.html)
@@ -36,6 +37,7 @@ Run `node backend/server.js` from the repository root and open `http://127.0.0.1
 - `GET /api/devices`
 - `GET /api/telemetry?metric=temperature&range=6H` (`temperature`, `humidity`, or `pressure`; ranges `1H`, `6H`, or `24H`)
 - `GET /api/rules`
+- `POST /api/rules/validate` (validate a rule JSON body; does not save it)
 
 Successful responses include sample data. Errors use a consistent `{ "error": { "code": "...", "message": "..." }, "sample": true }` shape. The telemetry endpoint defaults to `temperature` and `6H`; it rejects unsupported or repeated query parameters and invalid metric or range values.
 

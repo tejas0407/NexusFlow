@@ -43,7 +43,7 @@ This target flow is a design direction, not a statement that these components al
 | Component | Responsibility | Status |
 |---|---|---|
 | Dashboard | Display summary, device status, telemetry charts, and rule activity. | Summary, device list, and chart controls read the sample API with built-in fallbacks; rule activity remains frontend fixtures. |
-| Preview server and API | Serve the frontend and return dashboard-shaped JSON responses. | Implemented for local preview; read-only and in-memory. |
+| Preview server and API | Serve the frontend, provide sample JSON, and validate proposed rule shapes. | Implemented for local preview; sample listing and validation only, with no persistence or rule execution. |
 | Ingestion adapter | Receive data from selected devices or a simulator and normalize it. | Planned; source and protocol not confirmed. |
 | Telemetry storage | Retain readings and support time-range queries. | Planned; storage requirements not confirmed. |
 | Rule evaluator | Compare validated readings with configured rules and produce events. | Planned; only sample rule records exist. |
@@ -51,4 +51,4 @@ This target flow is a design direction, not a statement that these components al
 
 ## Current API boundary
 
-The preview API exposes `GET /api/health`, `/api/summary`, `/api/devices`, `/api/telemetry`, and `/api/rules`. Telemetry query parameters currently accept the sample metrics `temperature`, `humidity`, and `pressure`, and ranges `1H`, `6H`, and `24H`. Errors share a JSON shape with a stable code and readable message; invalid, repeated, and unsupported query parameters are rejected. These shapes are provisional and should evolve with confirmed requirements.
+The preview API exposes `GET /api/health`, `/api/summary`, `/api/devices`, `/api/telemetry`, and `/api/rules`, plus `POST /api/rules/validate` for validation without saving. Telemetry query parameters currently accept the sample metrics `temperature`, `humidity`, and `pressure`, and ranges `1H`, `6H`, and `24H`. Errors share a JSON shape with a stable code and readable message; invalid, repeated, and unsupported query parameters are rejected. These shapes are provisional and should evolve with confirmed requirements.
