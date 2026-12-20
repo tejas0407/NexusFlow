@@ -32,8 +32,10 @@ const rules = [
   { id: "rule-pump-flow", name: "Flow rate below target", metric: "flow", operator: "<", threshold: 15, unit: "L/min", severity: "warning", status: "active", location: "Pump 02", matchingDeviceIds: [] },
 ];
 const activity = [];
+const readings = [];
 const settings = { workspaceName: "NexusFlow", refreshIntervalSeconds: 30 };
 let eventSequence = 1;
+let readingSequence = 1;
 let persistenceQueue = Promise.resolve();
 
 const telemetry = {
@@ -72,7 +74,15 @@ const telemetry = {
 };
 
 function storeSnapshot() {
-  return { devices, rules, activity, settings, eventSequence };
+  return { devices, rules, activity, readings, settings, eventSequence, readingSequence };
+}
+
+function recordReading(device, source) {
+  const entry = { id: `reading-${readingSequence++}`, deviceId: device.id, deviceName: device.name,
+    metric: device.metric, unit: device.unit, value: device.reading, createdAt: new Date().toISOString(), source };
+  readings.push(entry);
+  if (readings.length > 10000) readings.splice(0, readings.length - 10000);
+  return entry;
 }
 
 function persistStore() {
@@ -94,10 +104,17 @@ async function initializeStore() {
     devices.splice(0, devices.length, ...stored.devices);
     rules.splice(0, rules.length, ...stored.rules);
     activity.splice(0, activity.length, ...stored.activity);
+    if (Array.isArray(stored.readings)) {
+      readings.splice(0, readings.length, ...stored.readings);
+      readingSequence = Number.isSafeInteger(stored.readingSequence) ? stored.readingSequence : 1;
+    } else {
+      for (const device of devices) recordReading(device, "imported");
+    }
     if (stored.settings && typeof stored.settings === "object") Object.assign(settings, stored.settings);
     eventSequence = Number.isSafeInteger(stored.eventSequence) ? stored.eventSequence : 1;
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
+    for (const device of devices) recordReading(device, "sample");
     await persistStore();
   }
   evaluateRules();
@@ -311,6 +328,7 @@ async function createDeviceRequest(request, response) {
     lastSeen: "Just now",
   };
   devices.push(device);
+  recordReading(device, "manual");
   recordActivity("device.created", "Device added", `${device.name} was added to the workspace.`);
   evaluateRules();
   await persistStore();
@@ -392,6 +410,7 @@ async function updateDeviceRequest(request, response, id) {
   }
   const { errors, ...validFields } = result;
   Object.assign(device, validFields, { status: input.status ?? device.status, lastSeen: "Just now" });
+  if (Object.hasOwn(input, "reading") || Object.hasOwn(input, "metric")) recordReading(device, "manual");
   recordActivity("device.updated", "Device updated", `${device.name} was updated.`);
   evaluateRules();
   await persistStore();
@@ -426,6 +445,7 @@ async function simulateReadings(response) {
     const nextReading = device.reading + (Math.random() - 0.5) * variation;
     device.reading = Number(nextReading.toFixed(device.metric === "pressure" ? 2 : 1));
     device.lastSeen = "Just now";
+    recordReading(device, "simulated");
   }
   recordActivity("simulation.tick", "Readings refreshed", `${devices.filter((device) => device.status !== "offline").length} simulated devices reported new readings.`);
   evaluateRules();
@@ -471,15 +491,38 @@ function sendTelemetry(response, url) {
   if (!Object.hasOwn(metricData.ranges, range)) {
     return sendError(response, 400, "invalid_range", "range must be 1H, 6H, or 24H");
   }
-  const historical = metricData.ranges[range];
-  const latest = devices.filter((device) => device.metric === metric && device.status !== "offline").at(-1);
-  const precision = metric === "pressure" ? 2 : 1;
-  const maxDelta = Math.max(...historical.map((value) => Math.abs(value - historical.at(-1))), 0.001);
-  const amplitude = { temperature: 1.5, humidity: 8, flow: 2, pressure: 0.18 }[metric];
-  const values = latest
-    ? historical.map((value) => Number((latest.reading + ((value - historical.at(-1)) / maxDelta) * amplitude).toFixed(precision)))
-    : historical;
-  return sendJson(response, 200, { metric, range, unit: metricData.unit, values, currentReading: latest?.reading ?? null, sample: true });
+  const hours = { "1H": 1, "6H": 6, "24H": 24 }[range];
+  const entries = readings.filter((entry) => entry.metric === metric && Date.parse(entry.createdAt) >= Date.now() - hours * 3600000);
+  return sendJson(response, 200, { metric, range, unit: metricData.unit, values: entries.map((entry) => entry.value),
+    entries, currentReading: entries.at(-1)?.value ?? null, sample: false });
+}
+
+async function submitReading(request, response) {
+  const input = await readJsonBody(request, response);
+  if (input === undefined) return;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return sendError(response, 422, "invalid_reading", "Reading must be a JSON object");
+  const { deviceId, name, metric, value } = input;
+  if (Object.keys(input).some((key) => !["deviceId", "name", "metric", "value"].includes(key))) return sendError(response, 422, "invalid_reading", "Unsupported reading fields");
+  let device = deviceId ? devices.find((item) => item.id === deviceId) : null;
+  if (deviceId && !device) return sendError(response, 404, "device_not_found", "Device was not found");
+  const result = validateDevice({ name: device?.name ?? name, metric: device?.metric ?? metric, reading: value });
+  if (result.errors.length) return sendJson(response, 422, { error: { code: "invalid_reading", message: "Check the device name, metric and reading", fields: result.errors } });
+  if (!device) device = devices.find((item) => item.name.toLowerCase() === result.name.toLowerCase() && item.metric === result.metric);
+  if (!device) {
+    const { errors, ...fields } = result;
+    device = { id: nextId("WEB", devices), ...fields, status: "online", lastSeen: "Just now" };
+    devices.push(device);
+    recordActivity("device.created", "Device registered", `${device.name} was registered through the submission form.`);
+  } else {
+    device.reading = result.reading;
+    device.status = "online";
+    device.lastSeen = "Just now";
+  }
+  const entry = recordReading(device, "submitted");
+  recordActivity("reading.submitted", "Reading received", `${device.name}: ${device.reading} ${device.unit}`);
+  evaluateRules();
+  await persistStore();
+  return sendJson(response, 201, { reading: entry, device });
 }
 
 async function serveFrontend(response, pathname) {
@@ -517,6 +560,14 @@ const server = http.createServer(async (request, response) => {
     url = new URL(request.url || "/", `http://${request.headers.host || "localhost"}`);
   } catch {
     return sendError(response, 400, "invalid_url", "invalid request URL");
+  }
+
+  if (url.pathname === "/api/readings") {
+    if (url.search) return sendError(response, 400, "invalid_query", "This endpoint does not accept query parameters");
+    if (request.method === "POST") return submitReading(request, response);
+    if (request.method === "GET") return sendJson(response, 200, { items: [...readings].reverse() });
+    response.setHeader("Allow", "GET, POST");
+    return sendError(response, 405, "method_not_allowed", "Use GET or POST for readings");
   }
 
   if (url.pathname === "/api/rules/validate") {
@@ -632,7 +683,7 @@ const server = http.createServer(async (request, response) => {
   return serveFrontend(response, url.pathname);
 });
 
-initializeStore().then(() => server.listen(PORT, "127.0.0.1", () => {
+initializeStore().then(() => server.listen(PORT, process.env.HOST || "127.0.0.1", () => {
   console.log(`NexusFlow running at http://127.0.0.1:${PORT}`);
   console.log("API: /api/health, /api/summary, /api/devices, /api/telemetry, /api/rules, /api/activity");
   console.log(`Workspace data is saved locally at ${STORE_FILE}`);

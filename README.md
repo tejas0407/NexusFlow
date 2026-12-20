@@ -28,6 +28,12 @@ The assignment letter contains both the one-month project completion field and t
 
 ## Getting started
 
+Open the dashboard, [submit a measurement](frontend/submit.html), browse [reading history](frontend/readings.html), or read the [project guide](frontend/guide.html). The submission form saves measurements to the workspace, reuses devices with the same name and measurement, and checks active rules. Use the links through the running website so the API is available.
+
+For a hosted instance, set `HOST` to `0.0.0.0`, set `PORT` to the port supplied by your host, and set `NEXUSFLOW_DATA_FILE` to a file on persistent storage. Anyone who can reach this instance can read and modify the shared workspace. Use a controlled environment for demonstrations. The repository alone does not deploy a running server.
+
+The included container can be built with `docker build -t nexusflow .` and run with `docker run -p 4173:4173 -v nexusflow-data:/data nexusflow`. Open `http://127.0.0.1:4173` after startup. Mount the data volume to retain readings when replacing the container.
+
 Run `npm start` from the repository root and open `http://127.0.0.1:4173` (or run `node backend/server.js`). No dependency installation is required. Run `npm test` to exercise the API workflows. The app creates `backend/data/store.json` on first run and saves device, rule, setting, notification, and activity changes there. This local data file is ignored by Git. Use the dashboard to create, edit, filter, and remove devices; generate new readings; create, edit, pause, and delete rules; review and mark alerts read; and update the workspace name and refresh interval. Active rules evaluate generated readings. The app binds to `127.0.0.1`; readings are simulated and do not come from physical devices.
 
 ### Local API
@@ -35,6 +41,8 @@ Run `npm start` from the repository root and open `http://127.0.0.1:4173` (or ru
 - `GET /api/health`
 - `GET /api/summary`
 - `GET /api/devices`
+- `GET /api/readings` (saved measurements, newest first)
+- `POST /api/readings` (JSON with `name`, `metric`, and numeric `value`, or `deviceId` and `value`)
 - `POST /api/devices` (create a saved simulated device)
 - `PATCH /api/devices/{id}` and `DELETE /api/devices/{id}`
 - `GET /api/telemetry?metric=temperature&range=6H` (`temperature`, `humidity`, `flow`, or `pressure`; ranges `1H`, `6H`, or `24H`)

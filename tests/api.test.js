@@ -62,6 +62,15 @@ test("local API supports saved device, rule, telemetry, alert, and settings work
     assert.ok(result.data.includes('<option value="offline">Offline</option>'));
     assert.ok(result.data.includes('id="simulate-readings"'));
     assert.ok(result.data.includes('id="settings-form"'));
+    for (const page of ["submit", "readings", "guide"]) {
+      result = await request(`/${page}.html`);
+      assert.equal(result.response.status, 200);
+      assert.ok(result.data.includes("NexusFlow"));
+    }
+    for (const asset of ["/portal.js", "/portal.css", "/app.js", "/styles.css"]) {
+      result = await request(asset);
+      assert.equal(result.response.status, 200);
+    }
 
     result = await request("/api/summary");
     assert.equal(result.data.devicesOnline, 3);
@@ -120,6 +129,37 @@ test("local API supports saved device, rule, telemetry, alert, and settings work
     assert.equal(result.data.workspaceName, "NexusFlow Test");
     result = await request("/api/devices");
     assert.equal(result.data.items.length, 5);
+  } finally {
+    await stopServer();
+    await fs.rm(storeFile, { force: true });
+  }
+});
+
+test("visitor submissions feed history, telemetry and rules and survive restart", async () => {
+  try {
+    await fs.rm(storeFile, { force: true });
+    await startServer();
+    let result = await request("/api/readings", "POST", { name: "Lab sensor", metric: "temperature", value: 42 });
+    assert.equal(result.response.status, 201);
+    const id = result.data.device.id;
+    assert.equal(result.data.reading.source, "submitted");
+    result = await request("/api/readings", "POST", { name: "lab sensor", metric: "temperature", value: 43 });
+    assert.equal(result.data.device.id, id);
+    result = await request("/api/telemetry?metric=temperature&range=1H");
+    assert.equal(result.data.currentReading, 43);
+    assert.equal(result.data.entries.at(-1).deviceId, id);
+    result = await request("/api/readings", "POST", { name: "Invalid", metric: "unknown", value: 1 });
+    assert.equal(result.response.status, 422);
+    result = await request("/api/readings", "POST", { deviceId: "missing", value: 1 });
+    assert.equal(result.response.status, 404);
+    result = await request("/api/notifications");
+    assert.ok(result.data.items.some((item) => item.message.includes("Lab sensor")));
+    await stopServer();
+    await startServer();
+    result = await request("/api/readings");
+    assert.ok(result.data.items.some((item) => item.deviceId === id && item.value === 43));
+    result = await request(`/api/devices/${id}`, "DELETE");
+    assert.equal(result.response.status, 200);
   } finally {
     await stopServer();
     await fs.rm(storeFile, { force: true });

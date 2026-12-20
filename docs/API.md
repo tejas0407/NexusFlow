@@ -20,7 +20,9 @@ The local Node.js server serves the dashboard and its API. Workspace data is sav
 
 ## Telemetry and simulation
 
-`GET /api/telemetry?metric=temperature&range=6H` supports all four device metrics and ranges `1H`, `6H`, and `24H`. It returns a sample history shifted to the selected metric's latest saved device reading, as well as `currentReading`.
+`GET /api/telemetry?metric=temperature&range=6H` supports all four device metrics and ranges `1H`, `6H`, and `24H`. It returns saved `entries`, numeric `values`, and the latest `currentReading` in the selected time range.
+
+`GET /api/readings` returns saved readings newest first. `POST /api/readings` accepts `{ "name", "metric", "value" }` or `{ "deviceId", "value" }`. A matching name and metric reuse an existing device. Each submission is saved and evaluated against active rules.
 
 `POST /api/simulation/tick` generates and saves a new reading for each non-offline simulated device. It evaluates active rules and records resulting activity and alerts.
 

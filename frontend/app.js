@@ -20,11 +20,11 @@ const fallbackRules = [
 ];
 const metricUnits = { temperature: "°C", humidity: "%", flow: "L/min", pressure: "kPa" };
 
-let devices = fallbackDevices;
-let rules = fallbackRules;
+let devices = [];
+let rules = [];
 let activity = [];
 let settings = { workspaceName: "NexusFlow", refreshIntervalSeconds: 30 };
-let deviceTotal = fallbackSummary.devicesTotal;
+let deviceTotal = 0;
 let selectedDeviceStatus = "all";
 let devicePage = 0;
 const devicePageSize = 4;
@@ -271,19 +271,19 @@ async function loadTelemetry() {
   try {
     const payload = await fetchJson(`/api/telemetry?metric=${encodeURIComponent(metricName)}&range=${encodeURIComponent(range)}`);
     if (payload.metric !== metricName || payload.range !== range || payload.unit !== chartSets[metricName].unit
-      || !Array.isArray(payload.values) || payload.values.length < 2
+      || !Array.isArray(payload.values)
       || payload.values.some((value) => !Number.isFinite(value))) {
       throw new Error("telemetry API returned an invalid response");
     }
     if (requestId !== telemetryRequestId) return;
     telemetryData = payload;
     renderChart();
-    source.textContent = "API sample data · Loaded just now";
+    source.textContent = `${payload.values.length} saved readings in this range`;
   } catch {
     if (requestId !== telemetryRequestId) return;
     telemetryData = null;
     renderChart();
-    source.textContent = "Built-in chart fallback · API unavailable";
+    source.textContent = "Could not load readings. Check the server and refresh.";
   }
 }
 
@@ -301,11 +301,11 @@ async function loadDashboardData() {
     try {
       renderSummary(summaryResult.value);
     } catch {
-      renderSummary(fallbackSummary);
+      renderSummary({ devicesOnline: 0, devicesTotal: 0, eventsToday: 0, rulesTriggered: 0, refreshIntervalSeconds: 0 });
       usingFallback = true;
     }
   } else {
-    renderSummary(fallbackSummary);
+    renderSummary({ devicesOnline: 0, devicesTotal: 0, eventsToday: 0, rulesTriggered: 0, refreshIntervalSeconds: 0 });
     usingFallback = true;
   }
 
@@ -313,18 +313,18 @@ async function loadDashboardData() {
     try {
       devices = normalizeDevices(devicesResult.value);
     } catch {
-      devices = fallbackDevices;
+      devices = [];
       usingFallback = true;
     }
   } else {
-    devices = fallbackDevices;
+    devices = [];
     usingFallback = true;
   }
 
   if (rulesResult.status === "fulfilled" && Array.isArray(rulesResult.value.items)) {
     rules = rulesResult.value.items;
   } else {
-    rules = fallbackRules;
+    rules = [];
     usingFallback = true;
   }
 
@@ -341,7 +341,7 @@ async function loadDashboardData() {
   document.querySelector("#refresh-interval").value = String(settings.refreshIntervalSeconds);
   applyAutoRefresh();
   document.querySelector("#dashboard-data-source").textContent = usingFallback
-    ? "Saved workspace data · local API unavailable"
+    ? "Some workspace data could not be loaded. Refresh to try again."
     : "Saved workspace data · updated just now";
 }
 
@@ -356,7 +356,7 @@ function applyAutoRefresh() {
 
 function openDeviceForm(device = null) {
   editingDeviceId = device?.id || null;
-  document.querySelector("#device-dialog-title").textContent = device ? "Edit device" : "Add a sample device";
+  document.querySelector("#device-dialog-title").textContent = device ? "Edit device" : "Add device";
   document.querySelector("#device-submit-label").textContent = device ? "Save device" : "Add device";
   document.querySelector("#device-status-field").hidden = !device;
   document.querySelector("#device-name").value = device?.name || "";
@@ -385,7 +385,7 @@ async function submitDevice(event) {
     await loadDashboardData();
     showToast(wasEditing ? "Device updated." : "Device added.");
   } catch (error) {
-    showToast(error.message || "Could not add the sample device.");
+    showToast(error.message || "Could not save the device.");
   }
 }
 
@@ -434,7 +434,7 @@ async function submitRule(event) {
     await loadDashboardData();
     showToast("Rule saved. New readings will be checked against it.");
   } catch (error) {
-    showToast(error.message || "Could not add the sample rule.");
+    showToast(error.message || "Could not save the rule.");
   }
 }
 
@@ -497,8 +497,16 @@ function renderChart() {
   const metricName = document.querySelector("#metric-select").value;
   const metric = chartSets[metricName];
   const values = telemetryData?.metric === metricName && telemetryData?.range === selectedRange
-    ? telemetryData.values
-    : metric.values[selectedRange];
+    ? telemetryData.values : [];
+  if (!values.length) {
+    document.querySelector("#chart-line").setAttribute("d", "");
+    document.querySelector("#chart-area-fill").setAttribute("d", "");
+    document.querySelector("#chart-points").innerHTML = "";
+    document.querySelector("#current-reading").textContent = "No readings yet";
+    document.querySelector("#chart-legend-label").textContent = metric.label;
+    document.querySelector("#y-axis").innerHTML = "";
+    return;
+  }
   const dataMin = Math.min(...values);
   const dataMax = Math.max(...values);
   const padding = Math.max((dataMax - dataMin) * 0.2, metric.unit === "kPa" ? 0.02 : 0.2);
@@ -506,10 +514,13 @@ function renderChart() {
   const max = Math.ceil((dataMax + padding) * 100) / 100;
   const width = 840;
   const height = 204;
-  const points = values.map((value, index) => [index * width / (values.length - 1), 12 + (max - value) / (max - min) * (height - 12)]);
+  const totalMinutes = selectedRange === "1H" ? 60 : selectedRange === "24H" ? 1440 : 360;
+  const now = Date.now();
+  const start = now - totalMinutes * 60_000;
+  const points = values.map((value, index) => [Math.max(0, Math.min(width, (Date.parse(telemetryData.entries[index].createdAt) - start) / (now - start) * width)), 12 + (max - value) / (max - min) * (height - 12)]);
   const path = linePath(points);
   document.querySelector("#chart-line").setAttribute("d", path);
-  document.querySelector("#chart-area-fill").setAttribute("d", `${path} L ${width} ${height} L 0 ${height} Z`);
+  document.querySelector("#chart-area-fill").setAttribute("d", values.length > 1 ? `${path} L ${points.at(-1)[0]} ${height} L ${points[0][0]} ${height} Z` : "");
   document.querySelector("#chart-points").innerHTML = points.map(([x, y], index) => index === points.length - 1 ? `<circle class="chart-point" cx="${x}" cy="${y}" r="4.5"/>` : "").join("");
   document.querySelector("#chart-legend-label").textContent = metric.label;
   const apiReading = telemetryData?.metric === metricName ? telemetryData.currentReading : undefined;
@@ -521,8 +532,6 @@ function renderChart() {
     return metric.unit === "°C" ? `${value.toFixed(0)}°` : `${value.toFixed(tickPrecision)}${metric.unit === "%" ? "%" : ""}`;
   });
   document.querySelector("#y-axis").innerHTML = ticks.map((tick) => `<span>${tick}</span>`).join("");
-  const totalMinutes = selectedRange === "1H" ? 60 : selectedRange === "24H" ? 1440 : 360;
-  const now = Date.now();
   const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
   const intervals = Array.from({ length: 7 }, (_, index) => timeFormat.format(new Date(now - totalMinutes * (6 - index) / 6 * 60_000)));
   document.querySelector("#x-axis").innerHTML = intervals.map((label) => `<span>${label}</span>`).join("");
